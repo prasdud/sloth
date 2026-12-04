@@ -6,6 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 
 import { BlockId, ensureBlockIds } from "./blockId";
 import { CommentHighlights } from "./commentHighlights";
+import { LabelSource } from "./labelSource";
 import { FocusMode } from "./focusMode";
 
 export interface ExtensionOptions {
@@ -28,6 +29,7 @@ export function buildExtensions(options: ExtensionOptions = {}) {
     BlockId.configure(options.generateId ? { generate: options.generateId } : {}),
     FocusMode,
     CommentHighlights,
+    LabelSource,
   ];
 }
 

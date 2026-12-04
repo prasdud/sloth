@@ -33,6 +33,10 @@ export interface EditorProps {
   reloadToken: number;
   highlightBlocks: string[];
   onChange: (docJson: string, markdown: string) => void;
+  onReady?: (api: {
+    apply: (docJson: string) => void;
+    insertBlock: (blockJson: string) => void;
+  }) => void;
 }
 
 export function Editor(props: EditorProps) {
@@ -196,6 +200,25 @@ export function Editor(props: EditorProps) {
 
     lastPageId = props.pageId;
     if (props.focusMode) setFocusMode(instance, true);
+
+    props.onReady?.({
+      apply: (docJson) => {
+        instance?.commands.setContent(parseDoc(docJson));
+      },
+      insertBlock: (blockJson) => {
+        if (!instance) return;
+        try {
+          const node: unknown = JSON.parse(blockJson);
+          instance
+            .chain()
+            .focus()
+            .insertContentAt(instance.state.doc.content.size, node as never)
+            .run();
+        } catch {
+          // A malformed cut block stays in the pile; nothing is inserted.
+        }
+      },
+    });
   });
 
   createEffect(() => {

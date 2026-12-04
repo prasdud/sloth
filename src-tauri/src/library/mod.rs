@@ -1,4 +1,5 @@
 pub mod annotations;
+pub mod cuts;
 pub mod fractional;
 pub mod pages;
 pub mod settings;
@@ -132,6 +133,10 @@ impl Library {
 
     pub fn annotations(&self) -> annotations::AnnotationRepository<'_> {
         annotations::AnnotationRepository::new(&self.db)
+    }
+
+    pub fn cuts(&self) -> cuts::CutRepository<'_> {
+        cuts::CutRepository::new(&self.db)
     }
 
     pub fn health(&self) -> Result<LibraryHealth> {

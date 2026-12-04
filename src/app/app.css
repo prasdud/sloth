@@ -228,3 +228,12 @@ body {
   padding-left: 0.5em;
   margin-left: -0.5em;
 }
+
+/* Provisional AI labels: tinted with a left rule until the user accepts them. */
+.sloth-prose [data-source="ai"][data-provisional="true"] {
+  color: var(--color-accent);
+  border-left: 3px solid var(--color-accent);
+  padding-left: 0.5em;
+  background: color-mix(in oklch, var(--color-accent) 8%, transparent);
+  border-radius: 0 0.25rem 0.25rem 0;
+}

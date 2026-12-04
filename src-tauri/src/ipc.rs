@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::library::annotations::{Annotation, NewComment};
+use crate::library::cuts::CutBlock;
 use crate::library::pages::{Page, SaveResult, SearchHit};
 use crate::library::versions::{BlockDiff, Version, VersionSummary};
 
@@ -310,6 +311,28 @@ impl From<NewCommentDto> for NewComment {
             quote: comment.quote,
             prefix: comment.prefix,
             suffix: comment.suffix,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct CutBlockDto {
+    pub id: String,
+    pub page_id: String,
+    pub block_json: String,
+    pub created_at: String,
+    pub text: String,
+}
+
+impl From<CutBlock> for CutBlockDto {
+    fn from(cut: CutBlock) -> Self {
+        Self {
+            text: crate::library::cuts::block_text(&cut.block_json),
+            id: cut.id,
+            page_id: cut.page_id,
+            block_json: cut.block_json,
+            created_at: cut.created_at,
         }
     }
 }

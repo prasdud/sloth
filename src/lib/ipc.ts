@@ -141,11 +141,25 @@ export const api = {
   versionsList: (pageId: string, limit = 100): Promise<VersionSummary[]> =>
     invoke("versions_list", { pageId, limit }),
   versionGet: (id: string): Promise<VersionDetail> => invoke("version_get", { id }),
-  versionCreate: (pageId: string): Promise<VersionSummary> =>
-    invoke("version_create", { pageId }),
+  versionCreate: (
+    pageId: string,
+    source?: "manual" | "ai_apply",
+  ): Promise<VersionSummary> =>
+    invoke("version_create", { pageId, source: source ?? null }),
   versionRestore: (id: string): Promise<Page> => invoke("version_restore", { id }),
   versionDiff: (pageId: string, versionId: string): Promise<BlockDiff> =>
     invoke("version_diff", { pageId, versionId }),
+
+  cutsCreate: (
+    pageId: string,
+    blocks: string[],
+    sourceVersion?: string,
+  ): Promise<CutBlock[]> =>
+    invoke("cuts_create", { pageId, blocks, sourceVersion: sourceVersion ?? null }),
+  cutsList: (pageId: string): Promise<CutBlock[]> => invoke("cuts_list", { pageId }),
+  cutRestore: (id: string): Promise<CutBlock> => invoke("cut_restore", { id }),
+  cutsExport: (pageId: string, destination: string): Promise<string> =>
+    invoke("cuts_export", { pageId, destination }),
 
   annotationsList: (pageId: string): Promise<Annotation[]> =>
     invoke("annotations_list", { pageId }),
@@ -186,6 +200,14 @@ export interface NewComment {
   quote?: string;
   prefix?: string;
   suffix?: string;
+}
+
+export interface CutBlock {
+  id: string;
+  pageId: string;
+  blockJson: string;
+  createdAt: string;
+  text: string;
 }
 
 export interface VersionSummary {

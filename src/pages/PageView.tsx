@@ -1,5 +1,6 @@
 import { createSignal, onCleanup, onMount, Show } from "solid-js";
 
+import { RefactorPanel } from "../ai/RefactorPanel";
 import { ReviewPanel } from "../ai/ReviewPanel";
 
 import { Editor } from "../editor/Editor";
@@ -19,11 +20,18 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [reviewOpen, setReviewOpen] = createSignal(false);
   const [highlights, setHighlights] = createSignal<string[]>([]);
+  const [refactorOpen, setRefactorOpen] = createSignal(false);
+  let editorApi:
+    | { apply: (docJson: string) => void; insertBlock: (blockJson: string) => void }
+    | undefined;
 
   onMount(() => {
     const toggle = () => setReviewOpen((open) => !open);
+    const toggleRefactor = () => setRefactorOpen((open) => !open);
     window.addEventListener("sloth:review", toggle);
+    window.addEventListener("sloth:refactor", toggleRefactor);
     onCleanup(() => window.removeEventListener("sloth:review", toggle));
+    onCleanup(() => window.removeEventListener("sloth:refactor", toggleRefactor));
   });
 
   const error = () => props.store.error();
@@ -47,6 +55,18 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
             }
           }}
         />
+
+        <button
+          class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+          classList={{
+            "bg-accent/15 text-ink": refactorOpen(),
+            "text-ink-muted hover:bg-line/60 hover:text-ink": !refactorOpen(),
+          }}
+          title="Refactor (⌘⇧F)"
+          onClick={() => setRefactorOpen((open) => !open)}
+        >
+          Refactor
+        </button>
 
         <button
           class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
@@ -131,6 +151,9 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
               focusMode={focusMode()}
               reloadToken={props.store.reloadToken()}
               highlightBlocks={highlights()}
+              onReady={(api) => {
+                editorApi = api;
+              }}
               onChange={(document, markdown) =>
                 props.store.onDocChange(document, markdown)
               }
@@ -144,6 +167,22 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
               pageId={page().id}
               onClose={() => setHistoryOpen(false)}
               onRestored={() => void props.store.reload()}
+            />
+          )}
+        </Show>
+
+        <Show when={refactorOpen() && props.store.page()}>
+          {(page) => (
+            <RefactorPanel
+              pageId={page().id}
+              pageTitle={props.store.title()}
+              docJson={props.store.docJson()}
+              onClose={() => setRefactorOpen(false)}
+              onApply={(docJson) => {
+                void props.store.flush();
+                editorApi?.apply(docJson);
+              }}
+              onInsertBlock={(blockJson) => editorApi?.insertBlock(blockJson)}
             />
           )}
         </Show>

@@ -72,6 +72,12 @@ export function Workspace(props: { health: LibraryHealth }) {
       return;
     }
 
+    if (event.key.toLowerCase() === "f" && event.shiftKey) {
+      event.preventDefault();
+      window.dispatchEvent(new CustomEvent("sloth:refactor"));
+      return;
+    }
+
     if (event.key === "k") {
       event.preventDefault();
       setSwitcherOpen(true);

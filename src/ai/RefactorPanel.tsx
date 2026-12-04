@@ -1,0 +1,327 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import { createResource, createSignal, For, Show } from "solid-js";
+
+import {
+  applyPlan,
+  buildRefactorPayload,
+  validatePlan,
+  verifyVerbatim,
+  type RefactorPlan,
+} from "../ai/refactor";
+import { collectReviewBlocks, parseJsonlLines } from "../ai/review";
+import { toDomainError } from "../lib/errors";
+import { ai, api, type PromptSettings } from "../lib/ipc";
+import { Button } from "../ui/Button";
+
+const ROLE_LABEL: Record<string, string> = {
+  core_thesis: "Core thesis",
+  go_deeper: "Go deeper",
+  tangent: "Tangent",
+  unverified: "Unverified",
+};
+
+export function RefactorPanel(props: {
+  pageId: string;
+  pageTitle: string;
+  docJson: string;
+  onClose: () => void;
+  onApply: (docJson: string) => void;
+  onInsertBlock: (blockJson: string) => void;
+}) {
+  const [cuts, { refetch: refetchCuts }] = createResource(() =>
+    api.cutsList(props.pageId),
+  );
+  const [prompts] = createResource<{ refactor: PromptSettings }>(() => ai.prompts());
+  const [keyStatus] = createResource(() => ai.keyStatus());
+
+  const [plan, setPlan] = createSignal<RefactorPlan | null>(null);
+  const [errors, setErrors] = createSignal<string[]>([]);
+  const [running, setRunning] = createSignal(false);
+  const [received, setReceived] = createSignal(0);
+  const [note, setNote] = createSignal<string | null>(null);
+  const [busy, setBusy] = createSignal(false);
+
+  const blocks = () => collectReviewBlocks(props.docJson);
+  const blockText = (blockId: string) =>
+    blocks().find((block) => block.blockId === blockId)?.text ?? "(missing block)";
+
+  const run = async () => {
+    setNote(null);
+    setErrors([]);
+    setPlan(null);
+
+    const built = buildRefactorPayload(props.pageTitle, props.docJson);
+    if (built.tooLong) {
+      setErrors([
+        `This page is ${built.words.toLocaleString()} words; Refactor is capped at 15,000.`,
+      ]);
+      return;
+    }
+    if (!keyStatus()?.configured) {
+      setErrors(["Add a DeepSeek key in Settings before refactoring."]);
+      return;
+    }
+    const systemPrompt = prompts()?.refactor.text;
+    if (!systemPrompt) {
+      setErrors(["The refactor prompt could not be loaded."]);
+      return;
+    }
+
+    setRunning(true);
+    setReceived(0);
+
+    let buffer = "";
+    let objects: unknown[] = [];
+    let rejected: Array<{ line: string; reason: string }> = [];
+
+    try {
+      await ai.stream(
+        { system: systemPrompt, payload: JSON.stringify(built.payload) },
+        (event) => {
+          if (event.type === "line") {
+            setReceived((count) => count + 1);
+            buffer += `${event.line}\n`;
+            const parsed = parseJsonlLines(buffer);
+            objects = objects.concat(parsed.objects);
+            rejected = rejected.concat(parsed.rejected);
+            buffer = parsed.rest;
+          } else if (event.type === "failed") {
+            setErrors((current) => [...current, event.message]);
+          }
+        },
+      );
+
+      const tail = parseJsonlLines(`${buffer}\n`);
+      objects = objects.concat(tail.objects);
+      rejected = rejected.concat(tail.rejected);
+
+      const validation = validatePlan(objects, built.blocks);
+      setErrors([...validation.errors, ...rejected.map((line) => line.reason)]);
+      setPlan(validation.plan);
+      if (validation.plan) {
+        setNote(
+          `Plan ready: ${validation.plan.outline.filter((item) => item.kind === "block").length} blocks kept, ${validation.plan.cuts.length} cut.`,
+        );
+      }
+    } catch (caught) {
+      setErrors([toDomainError(caught).message]);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const apply = async () => {
+    const current = plan();
+    if (!current) return;
+
+    setBusy(true);
+    setErrors([]);
+    try {
+      // Snapshot before anything changes, then check that every kept block is
+      // byte-identical before the editor sees the new document.
+      await api.versionCreate(props.pageId, "ai_apply");
+
+      const applied = applyPlan(props.docJson, current);
+      const check = verifyVerbatim(props.docJson, applied.docJson);
+      if (!check.ok) {
+        throw new Error("the plan would rewrite text; refusing to apply");
+      }
+
+      if (applied.cutBlocks.length > 0) {
+        await api.cutsCreate(props.pageId, applied.cutBlocks);
+      }
+
+      props.onApply(applied.docJson);
+      setPlan(null);
+      setNote("Applied. ⌘Z undoes it; cuts are in the pile below.");
+      await refetchCuts();
+    } catch (caught) {
+      setErrors([toDomainError(caught).message]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restoreCut = async (id: string) => {
+    setBusy(true);
+    try {
+      const cut = await api.cutRestore(id);
+      props.onInsertBlock(cut.blockJson);
+      await refetchCuts();
+      setNote("Block restored at the end of the page.");
+    } catch (caught) {
+      setErrors([toDomainError(caught).message]);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const exportCuts = async () => {
+    const destination = await open({ directory: true, multiple: false });
+    if (!destination || Array.isArray(destination)) return;
+    try {
+      const path = await api.cutsExport(props.pageId, destination);
+      setNote(`Cut pile written to ${path}`);
+    } catch (caught) {
+      setErrors([toDomainError(caught).message]);
+    }
+  };
+
+  return (
+    <aside
+      class="flex w-80 shrink-0 flex-col border-l border-line bg-surface/60"
+      aria-label="Refactor"
+    >
+      <div class="flex items-center justify-between border-b border-line px-3 py-2">
+        <span class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+          Refactor
+        </span>
+        <Button variant="ghost" onClick={props.onClose}>
+          Close
+        </Button>
+      </div>
+
+      <div class="flex items-center gap-2 border-b border-line px-3 py-2">
+        <Button variant="solid" disabled={running()} onClick={() => void run()}>
+          {running() ? "Planning…" : "Run Refactor"}
+        </Button>
+        <Show when={running()}>
+          <span class="text-[10px] text-ink-muted">{received()} lines</span>
+        </Show>
+      </div>
+
+      <Show when={note()}>
+        {(message) => (
+          <p class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">
+            {message()}
+          </p>
+        )}
+      </Show>
+      <For each={errors()}>
+        {(message) => (
+          <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
+            {message}
+          </p>
+        )}
+      </For>
+
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <Show when={plan()}>
+          {(current) => (
+            <div class="border-b border-line px-3 py-2">
+              <p class="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+                Proposed outline
+              </p>
+              <ol class="space-y-1">
+                <For each={current().outline}>
+                  {(item) => (
+                    <li>
+                      <Show
+                        when={item.kind === "label"}
+                        fallback={
+                          <p class="truncate text-[11px] text-ink-muted">
+                            {blockText(item.kind === "block" ? item.blockId : "")}
+                          </p>
+                        }
+                      >
+                        <p
+                          class="border-l-2 border-accent pl-1.5 text-[11px] font-semibold"
+                          classList={{
+                            "ml-2": item.kind === "label" && item.level === 3,
+                          }}
+                        >
+                          {item.kind === "label" ? item.text : ""}
+                          <span class="ml-1 text-[9px] font-normal uppercase text-ink-muted">
+                            AI label
+                          </span>
+                        </p>
+                      </Show>
+                    </li>
+                  )}
+                </For>
+              </ol>
+
+              <Show when={current().flags.length > 0}>
+                <p class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+                  Flags
+                </p>
+                <For each={current().flags}>
+                  {(flag) => (
+                    <p class="text-[10px] text-ink-muted">
+                      {ROLE_LABEL[flag.role] ?? flag.role}: {flag.reason}
+                    </p>
+                  )}
+                </For>
+              </Show>
+
+              <Show when={current().cuts.length > 0}>
+                <p class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+                  To cut ({current().cuts.length})
+                </p>
+                <For each={current().cuts}>
+                  {(blockId) => (
+                    <p class="truncate text-[10px] text-ink-muted">
+                      {blockText(blockId)}
+                    </p>
+                  )}
+                </For>
+              </Show>
+
+              <Button
+                variant="solid"
+                class="mt-3 w-full"
+                disabled={busy()}
+                onClick={() => void apply()}
+              >
+                Apply plan
+              </Button>
+              <p class="mt-1 text-[10px] text-ink-muted">
+                Saves a version first. Kept blocks are checked word-for-word.
+              </p>
+            </div>
+          )}
+        </Show>
+
+        <div class="px-3 py-2">
+          <div class="flex items-center justify-between">
+            <p class="text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+              Cut pile ({cuts()?.length ?? 0})
+            </p>
+            <Show when={(cuts()?.length ?? 0) > 0}>
+              <button
+                class="text-[10px] text-ink-muted hover:text-ink"
+                onClick={() => void exportCuts()}
+              >
+                Export
+              </button>
+            </Show>
+          </div>
+
+          <Show
+            when={(cuts()?.length ?? 0) > 0}
+            fallback={<p class="mt-1 text-[10px] text-ink-muted">Nothing cut yet.</p>}
+          >
+            <For each={cuts()}>
+              {(cut) => (
+                <div class="mt-1.5 border-l-2 border-line pl-2">
+                  <p class="text-[11px] leading-relaxed text-ink-muted">{cut.text}</p>
+                  <button
+                    class="mt-0.5 text-[10px] text-accent hover:underline"
+                    disabled={busy()}
+                    onClick={() => void restoreCut(cut.id)}
+                  >
+                    Restore
+                  </button>
+                </div>
+              )}
+            </For>
+          </Show>
+        </div>
+      </div>
+
+      <p class="border-t border-line px-3 py-1.5 text-[10px] leading-relaxed text-ink-muted">
+        Refactor only moves, cuts and labels your blocks. It never writes prose.
+      </p>
+    </aside>
+  );
+}
