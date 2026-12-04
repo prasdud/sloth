@@ -1,0 +1,269 @@
+# v1-foundation — Tasks
+
+Work top to bottom, one phase per PR. A phase is done only when every task is
+checked, tests pass, and the exit criteria are met.
+
+Legend: `- [ ]` not started · `- [x]` done.
+
+---
+
+## Phase 0 — Foundation
+
+Goal: a launching Tauri + Solid app with a database, tooling, CI, and measured
+baselines. No product features.
+
+- [ ] Install prerequisites on the dev machine: Rust (stable), `pnpm`, Xcode
+      command line tools, Tauri v2 prerequisites.
+- [ ] Scaffold the repo: Tauri v2.13.x, Vite, SolidJS, TypeScript strict,
+      Tailwind CSS.
+- [ ] Create the target folder structure from `AGENTS.md` §5.
+- [ ] Pin versions in `package.json` / `Cargo.toml`; commit lockfiles.
+- [ ] Configure ESLint, Prettier, `rustfmt`, and `clippy`.
+- [ ] Add Vitest and a temp-directory SQLite test harness for Rust.
+- [ ] Implement the SQLite connection layer: WAL, foreign keys, single writer,
+      `schema_migrations` table, migration runner.
+- [ ] Add migration `001_initial.sql` with the v1 schema from `design.md` §3.
+- [ ] Configure the main window: macOS 13+, min size, hidden titlebar, sidebar
+      + content layout, light/dark following the system.
+- [ ] Define the typed IPC contract skeleton in `src/lib/ipc.ts` and Rust
+      command stubs (`library.health`, `app.info`).
+- [ ] Seed `src-tauri/prompts/review.md` and `refactor.md` with placeholders
+      and `include_str!` loading.
+- [ ] Add `.gitignore` for `node_modules`, `target`, `dist`, `.DS_Store`,
+      local libraries, and exported test data.
+- [ ] Add CI (macOS): install, typecheck, lint, Vitest, `cargo fmt --check`,
+      `clippy -D warnings`, `cargo test`, production build smoke.
+- [ ] Add a performance baseline script and record cold start, idle RSS, and
+      empty-editor keystroke latency.
+- [ ] Write a minimal `README.md` (what it is, how to run, license).
+- [ ] Decide and record the bundle identifier in `tauri.conf.json`.
+
+**Exit criteria:** `pnpm tauri dev` opens a window; a fresh library creates
+`sloth-note.db` with the v1 schema; CI is green; baseline numbers are recorded
+in this file or a `docs/perf.md`.
+
+---
+
+## Phase 1 — Library, pages, tree
+
+Goal: the app is a usable local notebook before any AI exists.
+
+- [ ] Implement `PageRepository`: create, read, update, soft delete, purge,
+      list by parent, move/reorder.
+- [ ] Implement fractional index generation and sibling reordering.
+- [ ] Enforce tree invariants: no cycles, valid parent, deleted parent handling.
+- [ ] Implement library lifecycle: default `~/Documents/Sloth Note/`, choose an
+      existing folder, create a new folder, remember recent libraries.
+- [ ] Build first-run screen: local-first explanation, no account, choose
+      library.
+- [ ] Build the sidebar tree: expand/collapse, active page, drag to nest and
+      reorder (Pragmatic Drag and Drop), keyboard move commands.
+- [ ] Page CRUD UI: new page, new child page, rename inline, duplicate, delete
+      with the move-children-or-delete-subtree choice.
+- [ ] Build the unsaved/saved/save-failed indicator.
+- [ ] Implement autosave command: debounce 500 ms in the frontend, flush on
+      blur/page switch/close, `rev` check, transaction, FTS update.
+- [ ] Implement soft-delete Trash with restore and permanent delete.
+- [ ] Add FTS5 indexing and the quick switcher (`⌘K`) with title + body results.
+- [ ] Implement Markdown import for one or more files into the selected parent
+      (frontmatter title/id, unsupported constructs preserved as raw blocks).
+- [ ] Implement basic Markdown export for one page and the whole library
+      (frontmatter, sanitized filenames, collision suffixes, manifest).
+- [ ] Implement SQLite integrity check on launch with a read-only safe mode.
+- [ ] Tests: repository CRUD, tree moves, cycle rejection, autosave rev
+      conflicts, import/export round-trip on a small corpus.
+- [ ] Manual smoke: create a nested tree, drag pages around, restart, confirm
+      order and content persist.
+
+**Exit criteria:** a user can create and organize pages, write text, restart,
+export the library, and re-import it without data loss.
+
+---
+
+## Phase 2 — Editor
+
+Goal: the writing surface feels like a fast block editor.
+
+- [ ] Define the Tiptap schema: paragraph, heading 1–3, lists, quote, code
+      block, table, divider, hard break, inline marks, links.
+- [ ] Implement the block ID extension: UUIDv7 on every block node, no rewrites,
+      new IDs on paste/duplicate, preserved through undo/redo.
+- [ ] Implement the slash menu (`/`) with headings, lists, quote, code, table,
+      divider; keyboard navigable.
+- [ ] Implement Markdown input rules (`# `, `- `, `1. `, `> `, fences).
+- [ ] Add the left-margin block drag handle for reordering.
+- [ ] Add the selection bubble menu for bold, italic, strike, code, link.
+- [ ] Implement focus mode (dim non-active blocks, hide chrome).
+- [ ] Integrate `@tiptap/markdown`: load `doc_json`, serialize to Markdown on
+      save, store in `markdown_cache`.
+- [ ] Define paste behavior: plain text default, paste-as-Markdown shortcut,
+      HTML sanitized into schema nodes.
+- [ ] Handle IME/composition and fast streaming insertion without dropped
+      characters (dictation smoke test).
+- [ ] Build the golden Markdown corpus and round-trip tests for every supported
+      construct.
+- [ ] Measure and record keystroke p95 at 25k words; fix regressions.
+- [ ] Manual smoke: type a 2,000-word dump with headings, lists, quote, code,
+      table; save, restart, confirm content and formatting.
+
+**Exit criteria:** the editor is pleasant for long prose, block IDs survive
+edits and restarts, and Markdown round-trips the corpus.
+
+---
+
+## Phase 3 — Settings and provider
+
+Goal: a user can plug in a DeepSeek key and stream a response.
+
+- [ ] Build the Settings surface: General, AI Provider, Prompts, Data, About.
+- [ ] Implement Keychain commands: set, has, delete; service
+      `app.slothnote.desktop`, account `deepseek`.
+- [ ] Implement the `LlmProvider` trait and the DeepSeek adapter
+      (OpenAI-compatible, `stream: true`).
+- [ ] Wire Tauri channels for `Started`, `Line`, `Finished`, `Failed`,
+      `Cancelled`; implement cancellation.
+- [ ] Add the connection test ("Check key") with a small request and clear
+      errors.
+- [ ] Provider settings: base URL, model, key state; never return the key to
+      the frontend.
+- [ ] Prompt editor: default text, override, reset to default, stored in
+      `settings`.
+- [ ] Disable AI actions with an explanatory state when no key is present.
+- [ ] Redact keys, headers, and page text from errors and logs.
+- [ ] Tests: SSE parsing with recorded fixtures, cancellation, redaction,
+      missing-key state.
+- [ ] Manual smoke: enter a real key, pass the connection test, watch a streamed
+      response in a temporary debug pane, cancel mid-stream.
+
+**Exit criteria:** a valid key streams a response; an invalid key produces a
+clear, redacted error; nothing secret touches SQLite or logs.
+
+---
+
+## Phase 4 — Versioning and history
+
+Goal: every destructive AI action has a safety net.
+
+- [ ] Implement `VersionRepository`: create snapshot, list, read, prune.
+- [ ] Create snapshots on: AI apply, manual save, restore, import, hourly
+      autosave while dirty.
+- [ ] Implement retention: 90 days for manual/AI/restore; 7 days hourly; daily
+      for 90 days; cap 200 per page.
+- [ ] Build the History panel: list with timestamp, source badge, size,
+      read-only preview, restore.
+- [ ] Implement restore: snapshot current, load version, save as new current.
+- [ ] Add a block-level added/removed summary between a version and current.
+- [ ] Verify crash recovery: kill the app mid-session, relaunch, confirm the
+      latest autosave is present.
+- [ ] Tests: trigger matrix, retention pruning, restore idempotence, rev
+      behavior.
+- [ ] Manual smoke: edit, save a version, change more, restore, undo the
+      restore, confirm both versions exist.
+
+**Exit criteria:** no AI or restore action can lose the previous state.
+
+---
+
+## Phase 5 — Review (passive)
+
+Goal: useful, non-mutating editorial comments.
+
+- [ ] Write the default `review.md` prompt: role definitions, JSONL schema, no
+      text changes, reason length, quote requirements.
+- [ ] Build the request payload: title + blocks with IDs, 15k-word cap, disabled
+      state above the cap.
+- [ ] Implement the JSONL parser and review validator: known block IDs, allowed
+      roles, reason bounds, quote substring, comment caps.
+- [ ] Render comments as ProseMirror decorations and margin cards anchored to
+      blocks/ranges.
+- [ ] Stream comments as they arrive; show progress and "N suggestions skipped".
+- [ ] Persist comments in `annotations` (`kind='comment'`) and re-anchor on
+      load; show orphans in a separate section.
+- [ ] Implement actions: resolve, dismiss, re-run (replace open comments after
+      confirmation).
+- [ ] Guarantee no document mutation: assert `doc_json` and `rev` unchanged
+      after a review.
+- [ ] Handle cancel, network failure, partial results, and retry.
+- [ ] Tests: validator fixtures, anchoring after edits, orphan detection,
+      non-mutation, re-run replacement.
+- [ ] Manual smoke: review a real 2,000-word dump; verify every comment points
+      at the right text and the prose is untouched.
+
+**Exit criteria:** Review is trustworthy enough to run on a real draft without
+fear.
+
+---
+
+## Phase 6 — Refactor (active)
+
+Goal: non-destructive restructuring that the user can preview and undo.
+
+- [ ] Write the default `refactor.md` prompt: outline JSONL, flags, labels,
+      cuts, no prose, exact block IDs.
+- [ ] Implement the plan parser and validator: coverage invariant, unknown IDs,
+      label bounds, role allowlist, flag caps.
+- [ ] Build the preview UI: proposed outline, cut pile, flags, skipped lines.
+- [ ] Implement provisional labels: tinted heading with left rule, accept,
+      reject, edit-becomes-user-text.
+- [ ] Implement Apply: snapshot, one ProseMirror transaction, verbatim byte
+      check on every non-label block, autosave, cut rows, flag rows.
+- [ ] Implement Undo after Apply; verify it restores the exact previous
+      `doc_json`.
+- [ ] Build the cut pile: list, preview, restore block, export `<page>.cuts.md`.
+- [ ] Render refactor flags in the gutter with click-to-scroll.
+- [ ] Handle cancel, invalid plan, invariant failure, and save failure (rollback
+      the editor transaction).
+- [ ] Tests: invariant fixtures, verbatim rejection, label accept/reject, undo,
+      cut restore, apply failure rollback.
+- [ ] Manual smoke: refactor a messy 2,000-word dump, apply, undo, restore a
+      cut, confirm every surviving word is identical to the source.
+
+**Exit criteria:** the user can restructure a real dump and trust that no word
+was rewritten.
+
+---
+
+## Phase 7 — Hardening and release
+
+Goal: a signed, notarized, installable v1.
+
+- [ ] Implement automatic backups: daily `VACUUM INTO`/backup API copy plus a
+      Markdown export zip; retention 7 daily + 4 weekly; "Backup now".
+- [ ] Implement restore-from-backup flow for a corrupt or missing database.
+- [ ] Polish import/export: full library, manifest, frontmatter, attachments
+      none, collision handling; test a 100-page library.
+- [ ] Audit all error states: disk full, read-only, missing library, corrupt DB,
+      keychain denial, provider timeout.
+- [ ] Accessibility pass: keyboard-only page tree and AI actions, focus order,
+      labels, reduced motion, VoiceOver basics.
+- [ ] Performance verification against `AGENTS.md` §8; fix or amend with
+      evidence.
+- [ ] Security pass: no secrets/text in logs, no network calls outside the
+      provider, dependency license audit.
+- [ ] Configure Apple Developer ID, hardened runtime, universal binary,
+      notarization, and stapling.
+- [ ] Produce the DMG and a GitHub Releases workflow.
+- [ ] Publish a Homebrew tap and cask `sloth-note`; test install, upgrade,
+      uninstall.
+- [ ] Write user docs: install, BYOK, Review vs Refactor, export/backup,
+      privacy.
+- [ ] Write `CONTRIBUTING.md`, issue templates, and a security note.
+- [ ] Final pass: archive `v1-foundation` and merge delta specs into
+      `openspec/specs/`.
+- [ ] Tag `v1.0.0`.
+
+**Exit criteria:** a clean Mac can install via Homebrew, run without Gatekeeper
+warnings, complete the success criteria in `proposal.md`, and uninstall cleanly.
+
+---
+
+## Deferred backlog (do not build in v1)
+
+- Attachments/images and Markdown image serialization.
+- AI table conversion and intra-page block nesting.
+- Sync, accounts, sharing, collaboration.
+- Backlinks, transclusion, block references.
+- Plugins, templates, themes beyond light/dark.
+- Windows/Linux builds.
+- In-app auto-update.
+- Encryption at rest.
