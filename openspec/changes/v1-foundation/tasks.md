@@ -303,7 +303,9 @@ Goal: a signed, notarized, installable v1.
 - [ ] Produce the DMG and a GitHub Releases workflow. **Blocked:** signing
       credentials; the build itself can produce an unsigned DMG.
 - [ ] Publish a Homebrew tap and cask `sloth-note`; test install, upgrade,
-      uninstall. **Blocked:** needs a signed DMG and a tap repository.
+      uninstall. **Partial:** the cask is written at `packaging/sloth-note.rb`
+      (including `zap` paths). Publishing needs a signed DMG, its sha256, and a
+      tap repository.
 - [x] Write user docs: install, BYOK, Review vs Refactor, export/backup,
       privacy.
 - [x] Write `CONTRIBUTING.md`, issue templates, and a security note.
