@@ -20,6 +20,7 @@
     "perf:baseline": "bash scripts/perf-baseline.sh"
   },
   "dependencies": {
+    "@atlaskit/pragmatic-drag-and-drop": "^4.0.0",
     "@tauri-apps/api": "2.13.0",
     "@tauri-apps/plugin-dialog": "^2.9.0",
     "solid-js": "1.9.20"

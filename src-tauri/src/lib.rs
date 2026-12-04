@@ -3,6 +3,7 @@ pub mod config;
 pub mod db;
 pub mod error;
 pub mod export;
+pub mod import_files;
 pub mod ipc;
 pub mod library;
 pub mod prompts;
@@ -48,7 +49,9 @@ pub fn run() {
             commands::pages::page_import,
             commands::library::library_state,
             commands::library::library_open,
-            commands::library::library_export
+            commands::library::library_export,
+            commands::library::read_import_files,
+            commands::library::library_inspect
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Sloth Note");

@@ -43,12 +43,24 @@ pub struct ExportSummary {
 /// Writes the whole library as a Markdown tree with frontmatter plus a
 /// manifest. One-way: nothing in the library is modified.
 pub fn export_library(library: &Library, destination: &Path) -> Result<ExportSummary> {
+    export(library, destination, None)
+}
+
+/// Exports one page and its descendants only.
+pub fn export_page(library: &Library, destination: &Path, page_id: &str) -> Result<ExportSummary> {
+    export(library, destination, Some(page_id))
+}
+
+fn export(library: &Library, destination: &Path, root_page: Option<&str>) -> Result<ExportSummary> {
     fs::create_dir_all(destination).map_err(|error| AppError::LibraryIo {
         path: destination.display().to_string(),
         detail: error.to_string(),
     })?;
 
-    let pages = library.pages().list_live()?;
+    let mut pages = library.pages().list_live()?;
+    if let Some(root_id) = root_page {
+        pages = retain_subtree(pages, root_id)?;
+    }
     let mut children: HashMap<Option<String>, Vec<Page>> = HashMap::new();
     for page in pages {
         children
@@ -90,6 +102,38 @@ pub fn export_library(library: &Library, destination: &Path) -> Result<ExportSum
         destination: destination.display().to_string(),
         manifest_path: manifest_path.display().to_string(),
     })
+}
+
+/// Keeps the requested page plus every live descendant.
+fn retain_subtree(pages: Vec<Page>, root_id: &str) -> Result<Vec<Page>> {
+    let mut keep: std::collections::HashSet<String> = std::collections::HashSet::new();
+    keep.insert(root_id.to_string());
+
+    // Walk down repeatedly until no new children are found. Depth is small and
+    // the tree is acyclic by construction, so this converges quickly.
+    loop {
+        let mut added = false;
+        for page in &pages {
+            if let Some(parent) = page.parent_id.as_deref() {
+                if keep.contains(parent) && !keep.contains(&page.id) {
+                    keep.insert(page.id.clone());
+                    added = true;
+                }
+            }
+        }
+        if !added {
+            break;
+        }
+    }
+
+    if !pages.iter().any(|page| page.id == root_id) {
+        return Err(AppError::NotFound);
+    }
+
+    Ok(pages
+        .into_iter()
+        .filter(|page| keep.contains(&page.id))
+        .collect())
 }
 
 struct Exporter<'a> {

@@ -50,32 +50,35 @@ in this file or a `docs/perf.md`.
 
 Goal: the app is a usable local notebook before any AI exists.
 
-- [ ] Implement `PageRepository`: create, read, update, soft delete, purge,
+- [x] Implement `PageRepository`: create, read, update, soft delete, purge,
       list by parent, move/reorder.
-- [ ] Implement fractional index generation and sibling reordering.
-- [ ] Enforce tree invariants: no cycles, valid parent, deleted parent handling.
-- [ ] Implement library lifecycle: default `~/Documents/Sloth Note/`, choose an
+- [x] Implement fractional index generation and sibling reordering.
+- [x] Enforce tree invariants: no cycles, valid parent, deleted parent handling.
+- [x] Implement library lifecycle: default `~/Documents/Sloth Note/`, choose an
       existing folder, create a new folder, remember recent libraries.
-- [ ] Build first-run screen: local-first explanation, no account, choose
+- [x] Build first-run screen: local-first explanation, no account, choose
       library.
-- [ ] Build the sidebar tree: expand/collapse, active page, drag to nest and
+- [x] Build the sidebar tree: expand/collapse, active page, drag to nest and
       reorder (Pragmatic Drag and Drop), keyboard move commands.
-- [ ] Page CRUD UI: new page, new child page, rename inline, duplicate, delete
+- [x] Page CRUD UI: new page, new child page, rename inline, duplicate, delete
       with the move-children-or-delete-subtree choice.
-- [ ] Build the unsaved/saved/save-failed indicator.
-- [ ] Implement autosave command: debounce 500 ms in the frontend, flush on
+- [x] Build the unsaved/saved/save-failed indicator.
+- [x] Implement autosave command: debounce 500 ms in the frontend, flush on
       blur/page switch/close, `rev` check, transaction, FTS update.
-- [ ] Implement soft-delete Trash with restore and permanent delete.
-- [ ] Add FTS5 indexing and the quick switcher (`⌘K`) with title + body results.
-- [ ] Implement Markdown import for one or more files into the selected parent
+- [x] Implement soft-delete Trash with restore and permanent delete.
+- [x] Add FTS5 indexing and the quick switcher (`⌘K`) with title + body results.
+- [x] Implement Markdown import for one or more files into the selected parent
       (frontmatter title/id, unsupported constructs preserved as raw blocks).
-- [ ] Implement basic Markdown export for one page and the whole library
+- [x] Implement basic Markdown export for one page and the whole library
       (frontmatter, sanitized filenames, collision suffixes, manifest).
-- [ ] Implement SQLite integrity check on launch with a read-only safe mode.
-- [ ] Tests: repository CRUD, tree moves, cycle rejection, autosave rev
+- [x] Implement SQLite integrity check on launch with a read-only safe mode.
+- [x] Tests: repository CRUD, tree moves, cycle rejection, autosave rev
       conflicts, import/export round-trip on a small corpus.
 - [ ] Manual smoke: create a nested tree, drag pages around, restart, confirm
-      order and content persist.
+      order and content persist. **Partly verified by hand:** a seeded library
+      renders nested rows, restores expanded state and reopens the most recent
+      page after a restart. Creating/dragging with a real pointer still needs a
+      human pass — the agent cannot drive the mouse (no accessibility grant).
 
 **Exit criteria:** a user can create and organize pages, write text, restart,
 export the library, and re-import it without data loss.

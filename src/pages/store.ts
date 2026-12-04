@@ -1,0 +1,311 @@
+import { createSignal } from "solid-js";
+
+import { toDomainError, type DomainError } from "../lib/errors";
+import {
+  api,
+  type Api,
+  type DeleteStrategy,
+  type MoveRelation,
+  type Page,
+  type PageSummary,
+} from "../lib/ipc";
+import { markdownToDoc } from "../lib/markdown";
+import { ancestorsOf } from "./tree";
+
+export type SaveState = "saved" | "dirty" | "saving" | "error";
+
+const SAVE_DEBOUNCE_MS = 500;
+const EXPANDED_KEY = "ui.expanded";
+
+/**
+ * All page-tree and editor state for the workspace. Solid signals only: no
+ * global store library, and no component reads the IPC layer directly.
+ */
+export function createPagesStore(client: Api = api) {
+  const [pages, setPages] = createSignal<PageSummary[]>([]);
+  const [trash, setTrash] = createSignal<PageSummary[]>([]);
+  const [expanded, setExpanded] = createSignal<Set<string>>(new Set());
+  const [selectedId, setSelectedId] = createSignal<string | null>(null);
+  const [page, setPage] = createSignal<Page | null>(null);
+  const [title, setTitle] = createSignal("");
+  const [text, setText] = createSignal("");
+  const [saveState, setSaveState] = createSignal<SaveState>("saved");
+  const [error, setError] = createSignal<DomainError | null>(null);
+  const [showTrash, setShowTrash] = createSignal(false);
+
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let titleDirty = false;
+  let textDirty = false;
+  let expansionTimer: ReturnType<typeof setTimeout> | undefined;
+
+  const cancelSave = () => {
+    if (timer !== undefined) {
+      clearTimeout(timer);
+      timer = undefined;
+    }
+  };
+
+  const schedule = () => {
+    cancelSave();
+    timer = setTimeout(() => {
+      timer = undefined;
+      void flush();
+    }, SAVE_DEBOUNCE_MS);
+  };
+
+  const refresh = async () => {
+    setPages(await client.pagesList());
+  };
+
+  const refreshTrash = async () => {
+    setTrash(await client.pagesTrash());
+  };
+
+  const persistExpanded = (next: Set<string>) => {
+    if (expansionTimer !== undefined) clearTimeout(expansionTimer);
+    expansionTimer = setTimeout(() => {
+      void client.settingsSet(EXPANDED_KEY, JSON.stringify([...next]));
+    }, 300);
+  };
+
+  const loadExpanded = async () => {
+    try {
+      const stored = await client.settingsGet(EXPANDED_KEY);
+      if (stored) {
+        setExpanded(new Set(JSON.parse(stored) as string[]));
+      }
+    } catch {
+      // UI state only: a bad value must never block startup.
+    }
+  };
+
+  const expand = (id: string) => {
+    setExpanded((current) => {
+      if (current.has(id)) return current;
+      const next = new Set(current);
+      next.add(id);
+      persistExpanded(next);
+      return next;
+    });
+  };
+
+  const toggleExpand = (id: string) => {
+    setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      persistExpanded(next);
+      return next;
+    });
+  };
+
+  const loadPage = async (id: string) => {
+    const loaded = await client.pageGet(id);
+    setPage(loaded);
+    setTitle(loaded.title);
+    setText(loaded.markdownCache);
+    setSaveState("saved");
+    titleDirty = false;
+    textDirty = false;
+  };
+
+  /** Writes any pending edits. Safe to call when nothing is dirty. */
+  const flush = async () => {
+    cancelSave();
+    const current = page();
+    if (!current) return;
+
+    if (titleDirty) {
+      const value = title();
+      titleDirty = false;
+      try {
+        const renamed = await client.pageRename(current.id, value);
+        setPage(renamed);
+        setTitle(renamed.title);
+        await refresh();
+      } catch (caught) {
+        titleDirty = true;
+        setError(toDomainError(caught));
+        setSaveState("error");
+        return;
+      }
+    }
+
+    if (textDirty) {
+      const markdown = text();
+      const docJson = JSON.stringify(markdownToDoc(markdown));
+      textDirty = false;
+      setSaveState("saving");
+      try {
+        const result = await client.pageSave(current.id, current.rev, docJson, markdown);
+        setSaveState("saved");
+        setError(null);
+        setPage({
+          ...(page() ?? current),
+          rev: result.rev,
+          updatedAt: result.updatedAt,
+          docJson,
+          markdownCache: markdown,
+        });
+        await refresh();
+      } catch (caught) {
+        textDirty = true;
+        const domain = toDomainError(caught);
+        setError(domain);
+        setSaveState("error");
+        if (domain.code === "conflict") {
+          // Reload the authoritative revision so Retry can succeed, but keep
+          // the user's unsaved text on screen.
+          try {
+            const fresh = await client.pageGet(current.id);
+            setPage(fresh);
+          } catch {
+            // Leave the banner up; the next Retry reports the real problem.
+          }
+        }
+      }
+    }
+  };
+
+  const select = async (id: string | null) => {
+    if (id === selectedId()) return;
+    await flush();
+    if (id === null) {
+      setSelectedId(null);
+      setPage(null);
+      setTitle("");
+      setText("");
+      setSaveState("saved");
+      return;
+    }
+
+    for (const ancestor of ancestorsOf(pages(), id)) expand(ancestor);
+
+    try {
+      setSelectedId(id);
+      await loadPage(id);
+      setError(null);
+      setShowTrash(false);
+    } catch (caught) {
+      setError(toDomainError(caught));
+    }
+  };
+
+  const createPage = async (parentId: string | null = null) => {
+    await flush();
+    const created = await client.pageCreate(parentId, "Untitled");
+    await refresh();
+    if (parentId) expand(parentId);
+    setSelectedId(created.id);
+    await loadPage(created.id);
+    return created;
+  };
+
+  const renameInTree = async (id: string, nextTitle: string) => {
+    await client.pageRename(id, nextTitle);
+    await refresh();
+    if (page()?.id === id) {
+      setTitle(nextTitle.trim() === "" ? "Untitled" : nextTitle.trim());
+    }
+  };
+
+  const duplicatePage = async (id: string) => {
+    await flush();
+    const copy = await client.pageDuplicate(id);
+    await refresh();
+    if (copy.parentId) expand(copy.parentId);
+    await select(copy.id);
+  };
+
+  const deletePage = async (id: string, strategy: DeleteStrategy) => {
+    await flush();
+    await client.pageDelete(id, strategy);
+    await refresh();
+    await refreshTrash();
+    if (selectedId() === id) {
+      setSelectedId(null);
+      setPage(null);
+      setShowTrash(false);
+    }
+  };
+
+  const restorePage = async (id: string) => {
+    await client.pageRestore(id);
+    await refresh();
+    await refreshTrash();
+  };
+
+  const purgePage = async (id: string) => {
+    await client.pagePurge(id);
+    await refreshTrash();
+    await refresh();
+  };
+
+  const movePage = async (id: string, relation: MoveRelation, targetId: string) => {
+    await flush();
+    const moved = await client.pageMove(id, relation, targetId);
+    await refresh();
+    if (relation === "inside") expand(targetId);
+    if (moved.parentId) expand(moved.parentId);
+  };
+
+  const search = (query: string, limit = 20) => client.pagesSearch(query, limit);
+
+  const onTitleInput = (value: string) => {
+    setTitle(value);
+    titleDirty = true;
+    setSaveState("dirty");
+    schedule();
+  };
+
+  const onTextInput = (value: string) => {
+    setText(value);
+    textDirty = true;
+    setSaveState("dirty");
+    schedule();
+  };
+
+  const retry = async () => {
+    if (saveState() === "error") {
+      textDirty = true;
+      await flush();
+    }
+  };
+
+  return {
+    // state
+    pages,
+    trash,
+    expanded,
+    selectedId,
+    page,
+    title,
+    text,
+    saveState,
+    error,
+    showTrash,
+    // actions
+    setShowTrash,
+    expand,
+    refresh,
+    refreshTrash,
+    loadExpanded,
+    toggleExpand,
+    select,
+    createPage,
+    renameInTree,
+    duplicatePage,
+    deletePage,
+    restorePage,
+    purgePage,
+    movePage,
+    search,
+    onTitleInput,
+    onTextInput,
+    flush,
+    retry,
+    setError,
+  };
+}
+
+export type PagesStore = ReturnType<typeof createPagesStore>;

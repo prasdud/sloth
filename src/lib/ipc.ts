@@ -16,8 +16,82 @@ export interface LibraryHealth {
   databasePath: string;
   schemaVersion: number;
   journalMode: string;
+  readOnly: boolean;
   message: string | null;
 }
+
+export interface LibraryState {
+  active: string | null;
+  defaultDir: string | null;
+  recent: string[];
+  health: LibraryHealth | null;
+  error: string | null;
+}
+
+export interface PageSummary {
+  id: string;
+  parentId: string | null;
+  position: string;
+  title: string;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+}
+
+export interface Page extends PageSummary {
+  docJson: string;
+  markdownCache: string;
+  rev: number;
+}
+
+export interface SaveResult {
+  rev: number;
+  updatedAt: string;
+}
+
+export interface SearchHit {
+  pageId: string;
+  title: string;
+  excerpt: string;
+}
+
+export interface ImportPageRequest {
+  id?: string | null;
+  parentId?: string | null;
+  title: string;
+  docJson: string;
+  markdown: string;
+}
+
+export interface ImportPageResult {
+  pageId: string;
+  title: string;
+  usedImportedId: boolean;
+}
+
+export interface LibraryInspection {
+  path: string;
+  exists: boolean;
+  isDirectory: boolean;
+  hasDatabase: boolean;
+  isEmpty: boolean;
+}
+
+export interface TextFile {
+  path: string;
+  name: string;
+  contents: string | null;
+  error: string | null;
+}
+
+export interface ExportSummary {
+  pages: number;
+  destination: string;
+  manifestPath: string;
+}
+
+export type MoveRelation = "before" | "after" | "inside";
+export type DeleteStrategy = "move_children_up" | "delete_subtree";
 
 /**
  * Typed wrappers around Tauri commands. Nothing else in the frontend should
@@ -25,8 +99,48 @@ export interface LibraryHealth {
  * place, and keeps SQL, URLs, and keys out of the webview.
  */
 export const api = {
-  appInfo: (): Promise<AppInfo> => invoke<AppInfo>("app_info"),
-  libraryHealth: (): Promise<LibraryHealth> => invoke<LibraryHealth>("library_health"),
+  appInfo: (): Promise<AppInfo> => invoke("app_info"),
+
+  libraryState: (): Promise<LibraryState> => invoke("library_state"),
+  libraryHealth: (): Promise<LibraryHealth> => invoke("library_health"),
+  libraryOpen: (path: string, create = false): Promise<LibraryHealth> =>
+    invoke("library_open", { path, create }),
+  libraryExport: (destination: string, pageId?: string): Promise<ExportSummary> =>
+    invoke("library_export", { destination, pageId: pageId ?? null }),
+  libraryInspect: (path: string): Promise<LibraryInspection> =>
+    invoke("library_inspect", { path }),
+
+  pagesList: (): Promise<PageSummary[]> => invoke("pages_list"),
+  pagesTrash: (): Promise<PageSummary[]> => invoke("pages_trash"),
+  pageGet: (id: string): Promise<Page> => invoke("page_get", { id }),
+  pageCreate: (parentId: string | null, title: string): Promise<Page> =>
+    invoke("page_create", { parentId, title }),
+  pageRename: (id: string, title: string): Promise<Page> =>
+    invoke("page_rename", { id, title }),
+  pageSave: (
+    id: string,
+    expectedRev: number,
+    docJson: string,
+    markdown: string,
+  ): Promise<SaveResult> => invoke("page_save", { id, expectedRev, docJson, markdown }),
+  pageDuplicate: (id: string): Promise<Page> => invoke("page_duplicate", { id }),
+  pageMove: (id: string, relation: MoveRelation, targetId: string): Promise<Page> =>
+    invoke("page_move", { request: { id, relation, targetId } }),
+  pageDelete: (id: string, strategy: DeleteStrategy): Promise<string[]> =>
+    invoke("page_delete", { id, strategy }),
+  pageRestore: (id: string): Promise<Page> => invoke("page_restore", { id }),
+  pagePurge: (id: string): Promise<void> => invoke("page_purge", { id }),
+  pageImport: (request: ImportPageRequest): Promise<ImportPageResult> =>
+    invoke("page_import", { request }),
+  readImportFiles: (paths: string[]): Promise<TextFile[]> =>
+    invoke("read_import_files", { paths }),
+
+  pagesSearch: (query: string, limit = 20): Promise<SearchHit[]> =>
+    invoke("pages_search", { query, limit }),
+
+  settingsGet: (key: string): Promise<string | null> => invoke("settings_get", { key }),
+  settingsSet: (key: string, value: string): Promise<void> =>
+    invoke("settings_set", { key, value }),
 };
 
 export type Api = typeof api;

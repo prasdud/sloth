@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::error::{AppError, Result};
-use crate::export::{export_library, ExportSummary};
+use crate::export::{export_library, export_page, ExportSummary};
 use crate::ipc::{LibraryHealth, LibraryStateDto};
 use crate::library::Library;
 use crate::state::AppState;
@@ -67,8 +67,59 @@ pub fn library_open(
     library.health()
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryInspection {
+    pub path: String,
+    pub exists: bool,
+    pub is_directory: bool,
+    pub has_database: bool,
+    pub is_empty: bool,
+}
+
+/// Lets the first-run screen warn before initialising a library inside a folder
+/// that already holds files. Never modifies anything.
 #[tauri::command]
-pub fn library_export(state: State<'_, AppState>, destination: String) -> Result<ExportSummary> {
+pub fn library_inspect(path: String) -> LibraryInspection {
+    let dir = std::path::Path::new(path.trim());
+    let exists = dir.exists();
+    let is_directory = dir.is_dir();
+    let has_database = is_directory && dir.join(crate::db::DATABASE_FILE).is_file();
+    let is_empty = if is_directory {
+        std::fs::read_dir(dir)
+            .map(|mut entries| entries.next().is_none())
+            .unwrap_or(false)
+    } else {
+        false
+    };
+
+    LibraryInspection {
+        path: dir.display().to_string(),
+        exists,
+        is_directory,
+        has_database,
+        is_empty,
+    }
+}
+
+/// Reads the Markdown files the user picked (folders are expanded). Parsing
+/// them into documents happens in the frontend, one page per transaction.
+#[tauri::command]
+pub fn read_import_files(paths: Vec<String>) -> Vec<crate::import_files::TextFile> {
+    crate::import_files::collect_markdown_files(&paths)
+}
+
+#[tauri::command]
+pub fn library_export(
+    state: State<'_, AppState>,
+    destination: String,
+    page_id: Option<String>,
+) -> Result<ExportSummary> {
     let library = state.library()?;
-    export_library(&library, std::path::Path::new(destination.trim()))
+    let destination = std::path::Path::new(destination.trim());
+
+    match page_id.as_deref() {
+        Some(id) => export_page(&library, destination, id),
+        None => export_library(&library, destination),
+    }
 }

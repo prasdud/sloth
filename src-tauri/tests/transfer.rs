@@ -1,7 +1,7 @@
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use sloth_note_lib::export::{export_library, ExportManifest};
+use sloth_note_lib::export::{export_library, export_page, ExportManifest};
 use sloth_note_lib::library::pages::EMPTY_DOC;
 use sloth_note_lib::library::Library;
 
@@ -192,4 +192,37 @@ fn export_then_import_round_trips_titles_and_bodies() {
         imported_child.markdown_cache.trim_end(),
         "keep this text\n\nand this"
     );
+}
+
+#[test]
+fn exports_only_the_requested_subtree() {
+    let fixture = Fixture::new();
+    let pages = fixture.library.pages();
+
+    let kept = pages.create(None, "Kept").expect("kept");
+    pages
+        .create(Some(&kept.id), "Kept child")
+        .expect("kept child");
+    pages.create(None, "Sibling").expect("sibling");
+
+    let destination = tempfile::tempdir().expect("dest");
+    let summary = export_page(&fixture.library, destination.path(), &kept.id).expect("export");
+
+    assert_eq!(summary.pages, 2);
+    assert!(destination.path().join("Kept.md").is_file());
+    assert!(destination.path().join("Kept/Kept child.md").is_file());
+    assert!(!destination.path().join("Sibling.md").exists());
+
+    let manifest: ExportManifest = serde_json::from_str(
+        &fs::read_to_string(destination.path().join("manifest.json")).expect("manifest"),
+    )
+    .expect("parse");
+    assert_eq!(manifest.pages.len(), 2);
+}
+
+#[test]
+fn exporting_a_missing_page_fails() {
+    let fixture = Fixture::new();
+    let destination = tempfile::tempdir().expect("dest");
+    assert!(export_page(&fixture.library, destination.path(), "missing").is_err());
 }
