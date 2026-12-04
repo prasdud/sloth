@@ -292,9 +292,11 @@ Goal: a signed, notarized, installable v1.
       the tree, labelled controls, Escape closes overlays, reduced-motion CSS,
       and full keyboard shortcuts for pages and AI panels. No VoiceOver session
       has been run.
-- [ ] Performance verification against `AGENTS.md` §8; fix or amend with
-      evidence. Release re-measurement pending; Phase 0 numbers and the Phase 2
-      editor bench are in `docs/perf.md`.
+- [x] Performance verification against `AGENTS.md` §8; fix or amend with
+      evidence. Release build re-measured after all features: cold start
+      **159–471 ms** (≤ 2.0 s), idle RSS **96–107 MB** (≤ 250 MB), editor
+      keystroke p95 **0.64 ms** at 25k words in jsdom (≤ 16 ms; lower bound),
+      DMG **6.4 MB** (≤ 30 MB). Recorded in `docs/perf.md`.
 - [x] Security pass: no secrets/text in logs, no network calls outside the
       provider, dependency license audit.
 - [ ] Configure Apple Developer ID, hardened runtime, universal binary,
