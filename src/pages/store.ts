@@ -116,11 +116,11 @@ export function createPagesStore(client: Api = api) {
     setPage(loaded);
   };
 
-  /** Writes any pending edits. Safe to call when nothing is dirty. */
-  const flush = async () => {
+  /** Writes any pending edits. Returns false when the save failed. */
+  const flush = async (): Promise<boolean> => {
     cancelSave();
     const current = page();
-    if (!current) return;
+    if (!current) return true;
 
     if (titleDirty) {
       const value = title();
@@ -134,7 +134,7 @@ export function createPagesStore(client: Api = api) {
         titleDirty = true;
         setError(toDomainError(caught));
         setSaveState("error");
-        return;
+        return false;
       }
     }
 
@@ -170,8 +170,11 @@ export function createPagesStore(client: Api = api) {
             // Leave the banner up; the next Retry reports the real problem.
           }
         }
+        return false;
       }
     }
+
+    return true;
   };
 
   const select = async (id: string | null) => {

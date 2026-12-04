@@ -73,3 +73,23 @@ screen (no key to run a plan). It compiles, and its pure logic is tested.
   local variable. If the editor remounts, the old reference is stale.
 - Flags should reuse the annotations table with `kind = 'flag'`; do not add a
   second table.
+
+---
+
+## Addendum: the open Phase 6 tasks are closed
+
+Everything except the live-model manual smoke is now built and tested.
+
+- **Labels**: `src/editor/labels.ts` lists provisional headings, accepts (clears
+  `source`/`provisional`), rejects (deletes the heading) and edits (replaces the
+  text and clears the marking). 7 Vitest tests, including undo.
+- **Flags**: persisted with `flags_replace` (`kind = 'flag'`), validated against
+  the four refactor roles, and rendered as role-coloured decorations. The panel
+  lists them and jumps to the block. Comments are untouched by a flags pass.
+- **Undo after Apply**: proven by test — apply, undo, compare JSON exactly.
+- **Save-failure rollback**: `store.flush()` returns success; `PageView` restores
+  the previous document when it fails, and the panel writes cut rows/flags only
+  after the document is on disk.
+- Tests: 83 frontend, 106 Rust; clippy/typecheck/lint/format/build clean.
+
+Remaining in Phase 6: the manual smoke that needs a live provider key.

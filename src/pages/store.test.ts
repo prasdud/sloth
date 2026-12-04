@@ -245,6 +245,35 @@ describe("pages store", () => {
     expect(store.page()).toBeNull();
   });
 
+  it("returns true from flush when the save succeeds", async () => {
+    const { client } = fakeClient();
+    const store = createPagesStore(client);
+
+    await store.refresh();
+    await store.select("a");
+    store.onDocChange('{"type":"doc"}', "saved now");
+
+    await expect(store.flush()).resolves.toBe(true);
+    expect(store.saveState()).toBe("saved");
+  });
+
+  it("returns false from flush on failure so the caller can roll back", async () => {
+    const { client, spy } = fakeClient();
+    const store = createPagesStore(client);
+
+    await store.refresh();
+    await store.select("a");
+    spy.pageSave.mockRejectedValueOnce({ code: "database", message: "disk full" });
+
+    store.onDocChange('{"type":"doc"}', "text that will not save");
+    const saved = await store.flush();
+
+    expect(saved).toBe(false);
+    expect(store.saveState()).toBe("error");
+    expect(store.error()?.message).toContain("disk full");
+    expect(store.text()).toBe("text that will not save");
+  });
+
   it("moves a page and expands the destination", async () => {
     const { client, spy } = fakeClient();
     const store = createPagesStore(client);

@@ -239,26 +239,32 @@ Goal: non-destructive restructuring that the user can preview and undo.
 - [x] Implement the plan parser and validator: coverage invariant, unknown IDs,
       label bounds, role allowlist, flag caps.
 - [x] Build the preview UI: proposed outline, cut pile, flags, skipped lines.
-- [ ] Implement provisional labels: tinted heading with left rule, accept,
-      reject, edit-becomes-user-text. **Partial:** labels are created as
-      headings with `source: "ai"` and `provisional: true` and are tinted with a
-      left rule. Accept/reject/edit-clears-attributes is not built yet.
+- [x] Implement provisional labels: tinted heading with left rule, accept,
+      reject, edit-becomes-user-text. Accept clears `source`/`provisional`,
+      reject deletes the heading, editing replaces the text and clears the
+      marking (`src/editor/labels.ts`, 7 tests).
 - [x] Implement Apply: snapshot, one ProseMirror transaction, verbatim byte
       check on every non-label block, autosave, cut rows, flag rows.
-- [ ] Implement Undo after Apply; verify it restores the exact previous
-      `doc_json`. Apply goes through one `setContent` transaction, which
-      ProseMirror records in history, but no test drives undo and back.
+- [x] Implement Undo after Apply; verify it restores the exact previous
+      `doc_json`. Apply is one `setContent` transaction; a test applies a new
+      document, calls undo, and compares the JSON byte-for-byte with the
+      original.
 - [x] Build the cut pile: list, preview, restore block, export `<page>.cuts.md`.
-- [ ] Render refactor flags in the gutter with click-to-scroll. Flags are
-      validated and shown in the plan preview; they are not persisted and have
-      no gutter UI yet.
-- [ ] Handle cancel, invalid plan, invariant failure, and save failure (rollback
-      the editor transaction). Cancel and invalid plans are handled (nothing is
-      applied); save-failure rollback is not implemented.
-- [ ] Tests: invariant fixtures, verbatim rejection, label accept/reject, undo,
-      cut restore, apply failure rollback. **Partial:** coverage, label limits,
-      verbatim rejection and apply are tested; label accept/reject, undo and
-      rollback tests are missing.
+- [x] Render refactor flags in the gutter with click-to-scroll. Flags persist as
+      `annotations.kind = 'flag'`, render as role-coloured decoration rules, and
+      the panel's flag list jumps to the block. **Deviation:** the jump target is
+      the flag entry in the panel, not the gutter rule itself (decorations cannot
+      carry click handlers).
+- [x] Handle cancel, invalid plan, invariant failure, and save failure (rollback
+      the editor transaction). Cancel and invalid plans apply nothing; on a
+      failed save `PageView` re-applies the previous document and the panel
+      reports the rollback. `store.flush()` now returns success and is tested
+      both ways.
+- [x] Tests: invariant fixtures, verbatim rejection, label accept/reject, undo,
+      cut restore, apply failure rollback. Coverage/labels/verbatim/apply (9),
+      label actions and undo (7), flag gutter (3), cut storage (2 Rust),
+      `flush` success/failure (2). The rollback wiring itself is exercised by
+      the flush tests, not end-to-end.
 - [ ] Manual smoke: refactor a messy 2,000-word dump, apply, undo, restore a
       cut, confirm every surviving word is identical to the source. **Blocked on
       the user:** no provider key is available to the agent.

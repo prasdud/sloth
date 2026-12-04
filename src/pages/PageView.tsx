@@ -180,9 +180,19 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
               pageTitle={props.store.title()}
               docJson={props.store.docJson()}
               onClose={() => setRefactorOpen(false)}
-              onApply={(docJson) => {
-                void props.store.flush();
+              onApply={async (docJson) => {
+                const before = props.store.docJson();
                 editorApi?.apply(docJson);
+
+                // The apply is one transaction; if it cannot be persisted,
+                // putting the previous document back keeps disk and screen in
+                // agreement.
+                const saved = await props.store.flush();
+                if (!saved) {
+                  editorApi?.apply(before);
+                  return false;
+                }
+                return true;
               }}
               onInsertBlock={(blockJson) => editorApi?.insertBlock(blockJson)}
               labelActions={{

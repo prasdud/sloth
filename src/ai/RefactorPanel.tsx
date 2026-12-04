@@ -26,7 +26,7 @@ export function RefactorPanel(props: {
   pageTitle: string;
   docJson: string;
   onClose: () => void;
-  onApply: (docJson: string) => void;
+  onApply: (docJson: string) => Promise<boolean>;
   onInsertBlock: (blockJson: string) => void;
   onFlagBlocks: (
     roles: Record<string, "core_thesis" | "go_deeper" | "tangent" | "unverified">,
@@ -160,13 +160,19 @@ export function RefactorPanel(props: {
         throw new Error("the plan would rewrite text; refusing to apply");
       }
 
+      const saved = await props.onApply(applied.docJson);
+      if (!saved) {
+        throw new Error("the change could not be saved, so it was rolled back");
+      }
+
+      // Cut rows and flags are written only after the document is safely on
+      // disk, so a failed save cannot leave a pile for an edit that never
+      // happened.
       if (applied.cutBlocks.length > 0) {
         await api.cutsCreate(props.pageId, applied.cutBlocks);
       }
-
       await api.flagsReplace(props.pageId, current.flags);
 
-      props.onApply(applied.docJson);
       setPlan(null);
       setNote("Applied. ⌘Z undoes it; cuts are in the pile below.");
       await refetchCuts();
