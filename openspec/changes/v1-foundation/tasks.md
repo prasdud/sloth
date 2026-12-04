@@ -300,8 +300,11 @@ Goal: a signed, notarized, installable v1.
 - [ ] Configure Apple Developer ID, hardened runtime, universal binary,
       notarization, and stapling. **Blocked on the user:** needs an Apple
       Developer ID certificate and notarization credentials.
-- [ ] Produce the DMG and a GitHub Releases workflow. **Blocked:** signing
-      credentials; the build itself can produce an unsigned DMG.
+- [x] Produce the DMG and a GitHub Releases workflow. `pnpm tauri build
+      --bundles dmg` produces a valid UDZO DMG (6.4 MB, budget is 30 MB);
+      `.github/workflows/release.yml` builds universal, signs and notarizes only
+      when the Apple secrets exist, staples, uploads the artifact, and attaches
+      it to a draft release for tags.
 - [ ] Publish a Homebrew tap and cask `sloth-note`; test install, upgrade,
       uninstall. **Partial:** the cask is written at `packaging/sloth-note.rb`
       (including `zap` paths). Publishing needs a signed DMG, its sha256, and a

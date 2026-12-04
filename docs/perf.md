@@ -28,6 +28,10 @@ Phase 7 re-measured the release build after all features landed:
 | --- | --- | --- | --- | --- |
 | 2026-12-05 | release | 471 ms first run, 159–195 ms warm (3 runs) | 96–107 MB | full app: tree, editor, AI panels, backups; budgets ≤ 2.0 s / ≤ 250 MB |
 
+Bundle size: `tauri build --bundles dmg` produces `Sloth Note_0.1.0_aarch64.dmg`
+at **6.4 MB** (44 MB uncompressed), against the 30 MB budget. The CI release
+workflow builds universal; the local check was Apple Silicon only.
+
 Phase 2 adds the editor measurement:
 
 | Date | Build | Keystroke p50 / p95 at 25k words | How |

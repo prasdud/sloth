@@ -17,6 +17,7 @@ credentials and are still open.
 | Idle RSS | `pnpm perf:baseline` ×3 | 96–107 MB |
 | Editor keystroke p95 | `pnpm perf:editor` | 0.64 ms at 25,075 words (jsdom lower bound) |
 | 100-page export → import | Rust test | 100 unique manifest paths, 100 pages restored |
+| DMG builds | `pnpm tauri build --bundles dmg` | `Sloth Note_0.1.0_aarch64.dmg`, 6.4 MB, UDZO |
 | Backup pair | Rust tests | one db + one zip per day, 7 daily + weekly retention, restore keeps a safety copy |
 
 ## What was built
@@ -60,12 +61,25 @@ credentials and are still open.
   (CDLA-Permissive-2.0), `caniuse-lite` (CC-BY-4.0), `lightningcss` (MPL-2.0,
   build-only) are the only non-MIT-style entries.
 
+## Release artifacts
+
+- `pnpm tauri build --bundles dmg` produced a valid UDZO DMG locally: 6.4 MB
+  (44 MB uncompressed), name `Sloth Note_0.1.0_aarch64.dmg`. The Apple Silicon
+  app bundle is cleaned after bundling by Tauri, which is expected.
+- `.github/workflows/release.yml` builds a universal binary, imports the
+  Developer ID certificate, notarizes, staples, uploads the artifact, and
+  attaches it to a draft release for `v*` tags. Signing steps are skipped when
+  the secrets are absent, so the workflow is runnable today and becomes a real
+  release the moment credentials exist.
+- The version is still `0.1.0`; bump it to `1.0.0` (Cargo.toml,
+  tauri.conf.json, package.json, cask) as part of the release PR.
+
 ## Open, and what each needs
 
 - **Apple Developer ID, hardened runtime, universal binary, notarization,
-  stapling, DMG, GitHub Release, Homebrew cask, `v1.0.0` tag.** Blocked on an
-  Apple Developer certificate and release permission. The app builds and runs;
-  `cargo build --release` succeeds.
+  stapling, GitHub Release, Homebrew cask, `v1.0.0` tag.** Blocked on an
+  Apple Developer certificate and release permission. The universal build and
+  all workflow steps are written and the unsigned DMG path is proven.
 - **VoiceOver basics.** Partial accessibility is in; a screen-reader session has
   not been run.
 - **Archive the change and merge delta specs.** Deliberately deferred: archiving
