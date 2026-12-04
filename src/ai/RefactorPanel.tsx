@@ -1,5 +1,5 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createEffect, createResource, createSignal, For, Show } from "solid-js";
 
 import {
   applyPlan,
@@ -28,6 +28,10 @@ export function RefactorPanel(props: {
   onClose: () => void;
   onApply: (docJson: string) => void;
   onInsertBlock: (blockJson: string) => void;
+  onFlagBlocks: (
+    roles: Record<string, "core_thesis" | "go_deeper" | "tangent" | "unverified">,
+  ) => void;
+  onScrollToBlock: (blockId: string) => void;
   labelActions: {
     accept: (blockId: string) => void;
     reject: (blockId: string) => void;
@@ -36,6 +40,9 @@ export function RefactorPanel(props: {
 }) {
   const [cuts, { refetch: refetchCuts }] = createResource(() =>
     api.cutsList(props.pageId),
+  );
+  const [annotations, { refetch: refetchAnnotations }] = createResource(() =>
+    api.annotationsList(props.pageId),
   );
   const [prompts] = createResource<{ refactor: PromptSettings }>(() => ai.prompts());
   const [keyStatus] = createResource(() => ai.keyStatus());
@@ -49,6 +56,25 @@ export function RefactorPanel(props: {
 
   const blocks = () => collectReviewBlocks(props.docJson);
   const labels = () => provisionalLabels(props.docJson);
+  const flags = () =>
+    (annotations() ?? []).filter(
+      (annotation) => annotation.kind === "flag" && annotation.status === "open",
+    );
+
+  const publishFlags = () => {
+    const marks: Record<string, "core_thesis" | "go_deeper" | "tangent" | "unverified"> =
+      {};
+    for (const flag of flags()) {
+      marks[flag.blockId] = flag.role as
+        "core_thesis" | "go_deeper" | "tangent" | "unverified";
+    }
+    props.onFlagBlocks(marks);
+  };
+
+  createEffect(() => {
+    if (annotations()) publishFlags();
+  });
+
   const blockText = (blockId: string) =>
     blocks().find((block) => block.blockId === blockId)?.text ?? "(missing block)";
 
@@ -138,10 +164,14 @@ export function RefactorPanel(props: {
         await api.cutsCreate(props.pageId, applied.cutBlocks);
       }
 
+      await api.flagsReplace(props.pageId, current.flags);
+
       props.onApply(applied.docJson);
       setPlan(null);
       setNote("Applied. ⌘Z undoes it; cuts are in the pile below.");
       await refetchCuts();
+      await refetchAnnotations();
+      publishFlags();
     } catch (caught) {
       setErrors([toDomainError(caught).message]);
     } finally {
@@ -297,7 +327,7 @@ export function RefactorPanel(props: {
 
               <Show when={current().flags.length > 0}>
                 <p class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-                  Flags
+                  Flags ({current().flags.length})
                 </p>
                 <For each={current().flags}>
                   {(flag) => (
@@ -334,6 +364,26 @@ export function RefactorPanel(props: {
               </p>
             </div>
           )}
+        </Show>
+
+        <Show when={flags().length > 0}>
+          <div class="border-b border-line px-3 py-2">
+            <p class="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+              Flags in the gutter ({flags().length})
+            </p>
+            <For each={flags()}>
+              {(flag) => (
+                <button
+                  class="mt-1 block w-full border-l-2 border-accent pl-1.5 text-left text-[10px] text-ink-muted hover:text-ink"
+                  onClick={() => props.onScrollToBlock(flag.blockId)}
+                  title="Jump to the flagged block"
+                >
+                  <span class="font-medium">{ROLE_LABEL[flag.role] ?? flag.role}:</span>{" "}
+                  {flag.reason}
+                </button>
+              )}
+            </For>
+          </div>
         </Show>
 
         <div class="px-3 py-2">

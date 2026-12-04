@@ -21,6 +21,9 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
   const [reviewOpen, setReviewOpen] = createSignal(false);
   const [highlights, setHighlights] = createSignal<string[]>([]);
   const [refactorOpen, setRefactorOpen] = createSignal(false);
+  const [flagBlocks, setFlagBlocks] = createSignal<
+    Record<string, "core_thesis" | "go_deeper" | "tangent" | "unverified">
+  >({});
   let editorApi: EditorApi | undefined;
 
   onMount(() => {
@@ -149,6 +152,7 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
               focusMode={focusMode()}
               reloadToken={props.store.reloadToken()}
               highlightBlocks={highlights()}
+              flagBlocks={flagBlocks()}
               onReady={(api) => {
                 editorApi = api;
               }}
@@ -186,6 +190,8 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
                 reject: (blockId) => editorApi?.labels.reject(blockId),
                 edit: (blockId, text) => editorApi?.labels.edit(blockId, text),
               }}
+              onFlagBlocks={setFlagBlocks}
+              onScrollToBlock={(blockId) => editorApi?.scrollTo(blockId)}
             />
           )}
         </Show>

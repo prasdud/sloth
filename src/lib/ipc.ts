@@ -167,6 +167,8 @@ export const api = {
     invoke("annotations_replace", { pageId, comments }),
   annotationSetStatus: (id: string, status: AnnotationStatus): Promise<Annotation> =>
     invoke("annotation_set_status", { id, status }),
+  flagsReplace: (pageId: string, flags: NewFlag[]): Promise<Annotation[]> =>
+    invoke("flags_replace", { pageId, flags }),
 
   settingsGet: (key: string): Promise<string | null> => invoke("settings_get", { key }),
   settingsSet: (key: string, value: string): Promise<void> =>
@@ -191,6 +193,12 @@ export interface Annotation {
   status: AnnotationStatus;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface NewFlag {
+  blockId: string;
+  role: "core_thesis" | "go_deeper" | "tangent" | "unverified";
+  reason: string;
 }
 
 export interface NewComment {

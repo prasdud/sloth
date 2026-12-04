@@ -1,5 +1,5 @@
 use sloth_note_lib::error::AppError;
-use sloth_note_lib::library::annotations::NewComment;
+use sloth_note_lib::library::annotations::{NewComment, NewFlag};
 use sloth_note_lib::library::Library;
 
 struct Fixture {
@@ -157,4 +157,73 @@ fn review_does_not_touch_the_document() {
     assert_eq!(after.rev, before.rev, "review must never bump rev");
     assert_eq!(after.doc_json, before.doc_json);
     assert_eq!(after.markdown_cache, before.markdown_cache);
+}
+
+#[test]
+fn flags_replace_without_touching_comments() {
+    let fixture = Fixture::new();
+    let annotations = fixture.library.annotations();
+
+    annotations
+        .replace_comments(
+            &fixture.page_id,
+            &[comment("b1", "weak_claim", "No evidence for this.")],
+        )
+        .expect("comment");
+
+    let flag = NewFlag {
+        block_id: "b1".into(),
+        role: "core_thesis".into(),
+        reason: "This is the claim.".into(),
+    };
+
+    annotations
+        .replace_flags(&fixture.page_id, &[flag])
+        .expect("flags");
+
+    let all = annotations.list(&fixture.page_id).expect("list");
+    assert_eq!(
+        all.iter().filter(|entry| entry.kind == "comment").count(),
+        1
+    );
+    assert_eq!(all.iter().filter(|entry| entry.kind == "flag").count(), 1);
+
+    // A second flags pass replaces only flags.
+    annotations
+        .replace_flags(&fixture.page_id, &[])
+        .expect("clear flags");
+    let after = annotations.list(&fixture.page_id).expect("list");
+    assert_eq!(
+        after.iter().filter(|entry| entry.kind == "comment").count(),
+        1
+    );
+    assert_eq!(after.iter().filter(|entry| entry.kind == "flag").count(), 0);
+}
+
+#[test]
+fn flags_validate_roles_and_reasons() {
+    let fixture = Fixture::new();
+    let annotations = fixture.library.annotations();
+
+    assert!(annotations
+        .replace_flags(
+            &fixture.page_id,
+            &[NewFlag {
+                block_id: "b1".into(),
+                role: "rewrite".into(),
+                reason: "x".into(),
+            }],
+        )
+        .is_err());
+
+    assert!(annotations
+        .replace_flags(
+            &fixture.page_id,
+            &[NewFlag {
+                block_id: "b1".into(),
+                role: "tangent".into(),
+                reason: " ".into(),
+            }],
+        )
+        .is_err());
 }

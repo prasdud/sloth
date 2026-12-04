@@ -237,3 +237,22 @@ body {
   background: color-mix(in oklch, var(--color-accent) 8%, transparent);
   border-radius: 0 0.25rem 0.25rem 0;
 }
+
+/* Refactor gutter: role-coloured rules, decoration-only. */
+.sloth-prose .has-flag {
+  box-shadow: inset 3px 0 0 var(--color-ink-muted);
+  padding-left: 0.6em;
+  margin-left: -0.6em;
+}
+
+.sloth-prose .flag-core_thesis {
+  box-shadow: inset 3px 0 0 var(--color-accent);
+}
+
+.sloth-prose .flag-go_deeper {
+  box-shadow: inset 3px 0 0 var(--color-warning);
+}
+
+.sloth-prose .flag-unverified {
+  box-shadow: inset 3px 0 0 var(--color-danger);
+}

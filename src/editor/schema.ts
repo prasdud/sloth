@@ -6,6 +6,7 @@ import StarterKit from "@tiptap/starter-kit";
 
 import { BlockId, ensureBlockIds } from "./blockId";
 import { CommentHighlights } from "./commentHighlights";
+import { FlagMarks } from "./flagMarks";
 import { LabelSource } from "./labelSource";
 import { FocusMode } from "./focusMode";
 
@@ -30,6 +31,7 @@ export function buildExtensions(options: ExtensionOptions = {}) {
     FocusMode,
     CommentHighlights,
     LabelSource,
+    FlagMarks,
   ];
 }
 

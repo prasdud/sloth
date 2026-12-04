@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::error::Result;
-use crate::ipc::{AnnotationDto, NewCommentDto};
+use crate::ipc::{AnnotationDto, NewCommentDto, NewFlagDto};
 use crate::state::AppState;
 
 #[tauri::command]
@@ -34,4 +34,17 @@ pub fn annotation_set_status(
 ) -> Result<AnnotationDto> {
     let library = state.library()?;
     Ok(library.annotations().set_status(&id, &status)?.into())
+}
+
+/// Persists a refactor plan's flags, replacing the previous open flags.
+#[tauri::command]
+pub fn flags_replace(
+    state: State<'_, AppState>,
+    page_id: String,
+    flags: Vec<NewFlagDto>,
+) -> Result<Vec<AnnotationDto>> {
+    let library = state.library()?;
+    let flags: Vec<_> = flags.into_iter().map(Into::into).collect();
+    let saved = library.annotations().replace_flags(&page_id, &flags)?;
+    Ok(saved.into_iter().map(AnnotationDto::from).collect())
 }

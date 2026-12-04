@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::library::annotations::{Annotation, NewComment};
+use crate::library::annotations::{Annotation, NewComment, NewFlag};
 use crate::library::cuts::CutBlock;
 use crate::library::pages::{Page, SaveResult, SearchHit};
 use crate::library::versions::{BlockDiff, Version, VersionSummary};
@@ -333,6 +333,24 @@ impl From<CutBlock> for CutBlockDto {
             page_id: cut.page_id,
             block_json: cut.block_json,
             created_at: cut.created_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct NewFlagDto {
+    pub block_id: String,
+    pub role: String,
+    pub reason: String,
+}
+
+impl From<NewFlagDto> for NewFlag {
+    fn from(flag: NewFlagDto) -> Self {
+        Self {
+            block_id: flag.block_id,
+            role: flag.role,
+            reason: flag.reason,
         }
     }
 }

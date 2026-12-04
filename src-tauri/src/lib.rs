@@ -73,6 +73,7 @@ pub fn run() {
             commands::review::annotations_list,
             commands::review::annotations_replace,
             commands::review::annotation_set_status,
+            commands::review::flags_replace,
             commands::refactor::cuts_create,
             commands::refactor::cuts_list,
             commands::refactor::cut_restore,

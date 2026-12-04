@@ -12,6 +12,7 @@ import {
 
 import { ensureBlockIds } from "./blockId";
 import { setCommentHighlights } from "./commentHighlights";
+import { setFlagMarks, type FlagRoles } from "./flagMarks";
 import { acceptLabel, editLabel, rejectLabel } from "./labels";
 import { setFocusMode } from "./focusMode";
 import { buildExtensions, serializeMarkdown } from "./schema";
@@ -34,6 +35,7 @@ export interface EditorApi {
     reject: (blockId: string) => void;
     edit: (blockId: string, text: string) => void;
   };
+  scrollTo: (blockId: string) => void;
 }
 
 export interface EditorProps {
@@ -43,6 +45,7 @@ export interface EditorProps {
   focusMode: boolean;
   reloadToken: number;
   highlightBlocks: string[];
+  flagBlocks: FlagRoles;
   onChange: (docJson: string, markdown: string) => void;
   onReady?: (api: EditorApi) => void;
 }
@@ -237,6 +240,35 @@ export function Editor(props: EditorProps) {
           if (instance) editLabel(instance, blockId, text);
         },
       },
+      scrollTo: (blockId) => {
+        if (!instance) return;
+        let target: number | null = null;
+        instance.state.doc.descendants((node, pos) => {
+          if (target !== null) return false;
+          if (node.attrs["blockId"] === blockId) {
+            target = pos;
+            return false;
+          }
+          return true;
+        });
+        if (target === null) return;
+
+        const position = target;
+        instance
+          .chain()
+          .focus()
+          .command(({ tr }) => {
+            tr.setSelection(
+              // eslint-disable-next-line @typescript-eslint/no-explicit-any
+              (instance as any).state.selection.constructor.near(
+                tr.doc.resolve(position),
+              ),
+            );
+            tr.scrollIntoView();
+            return true;
+          })
+          .run();
+      },
     });
   });
 
@@ -280,6 +312,11 @@ export function Editor(props: EditorProps) {
   createEffect(() => {
     const blocks = props.highlightBlocks;
     if (instance) setCommentHighlights(instance, blocks);
+  });
+
+  createEffect(() => {
+    const marks = props.flagBlocks;
+    if (instance) setFlagMarks(instance, marks);
   });
 
   onCleanup(() => {
