@@ -1,3 +1,7 @@
+pub mod fractional;
+pub mod pages;
+pub mod settings;
+
 use std::env;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -50,10 +54,15 @@ pub fn default_library_dir() -> Result<PathBuf> {
 }
 
 /// An opened library: directory layout plus the database handle.
+///
+/// If the database fails its integrity check the library opens read-only
+/// instead of refusing to start, so the user can still read and export. Writes
+/// then fail with `AppError::ReadOnly`.
 #[derive(Debug)]
 pub struct Library {
     paths: LibraryPaths,
     db: Database,
+    degraded: Option<String>,
 }
 
 impl Library {
@@ -65,8 +74,30 @@ impl Library {
             detail: error.to_string(),
         })?;
 
-        let db = Database::open(paths.database())?;
-        Ok(Self { paths, db })
+        let database_path = paths.database();
+        let db = Database::open(&database_path)?;
+
+        let (db, degraded) = match db.integrity_check() {
+            Ok(()) => (db, None),
+            Err(error) => {
+                drop(db);
+                let read_only = Database::open_read_only(&database_path)?;
+                (
+                    read_only,
+                    Some(format!(
+                        "Recovery mode: the database failed its integrity check ({}). \
+                         Your pages are read-only until this is resolved.",
+                        error
+                    )),
+                )
+            }
+        };
+
+        Ok(Self {
+            paths,
+            db,
+            degraded,
+        })
     }
 
     pub fn paths(&self) -> &LibraryPaths {
@@ -77,14 +108,27 @@ impl Library {
         &self.db
     }
 
+    pub fn is_read_only(&self) -> bool {
+        self.db.is_read_only()
+    }
+
+    pub fn pages(&self) -> pages::PageRepository<'_> {
+        pages::PageRepository::new(&self.db)
+    }
+
+    pub fn settings(&self) -> settings::SettingsRepository<'_> {
+        settings::SettingsRepository::new(&self.db)
+    }
+
     pub fn health(&self) -> Result<LibraryHealth> {
         Ok(LibraryHealth {
-            ok: true,
+            ok: !self.db.is_read_only(),
             library_path: self.paths.dir().display().to_string(),
             database_path: self.paths.database().display().to_string(),
             schema_version: self.db.schema_version()?,
             journal_mode: self.db.journal_mode()?,
-            message: None,
+            read_only: self.db.is_read_only(),
+            message: self.degraded.clone(),
         })
     }
 }

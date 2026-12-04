@@ -1,4 +1,6 @@
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+
+use crate::library::pages::{Page, SaveResult, SearchHit};
 
 /// Typed IPC payloads. Every struct here crosses the Tauri boundary and must
 /// stay in sync with `src/lib/ipc.ts`. Fields are camelCase on the wire.
@@ -20,5 +22,109 @@ pub struct LibraryHealth {
     pub database_path: String,
     pub schema_version: i64,
     pub journal_mode: String,
+    pub read_only: bool,
     pub message: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PageDto {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub position: String,
+    pub title: String,
+    pub doc_json: String,
+    pub markdown_cache: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub rev: i64,
+    pub deleted_at: Option<String>,
+}
+
+impl From<Page> for PageDto {
+    fn from(page: Page) -> Self {
+        Self {
+            id: page.id,
+            parent_id: page.parent_id,
+            position: page.position,
+            title: page.title,
+            doc_json: page.doc_json,
+            markdown_cache: page.markdown_cache,
+            created_at: page.created_at,
+            updated_at: page.updated_at,
+            rev: page.rev,
+            deleted_at: page.deleted_at,
+        }
+    }
+}
+
+/// What the sidebar needs: no document body, so listing is cheap even for a
+/// large library.
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PageSummary {
+    pub id: String,
+    pub parent_id: Option<String>,
+    pub position: String,
+    pub title: String,
+    pub created_at: String,
+    pub updated_at: String,
+    pub deleted_at: Option<String>,
+}
+
+impl From<Page> for PageSummary {
+    fn from(page: Page) -> Self {
+        Self {
+            id: page.id,
+            parent_id: page.parent_id,
+            position: page.position,
+            title: page.title,
+            created_at: page.created_at,
+            updated_at: page.updated_at,
+            deleted_at: page.deleted_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SaveResultDto {
+    pub rev: i64,
+    pub updated_at: String,
+}
+
+impl From<SaveResult> for SaveResultDto {
+    fn from(result: SaveResult) -> Self {
+        Self {
+            rev: result.rev,
+            updated_at: result.updated_at,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct SearchHitDto {
+    pub page_id: String,
+    pub title: String,
+    pub excerpt: String,
+}
+
+impl From<SearchHit> for SearchHitDto {
+    fn from(hit: SearchHit) -> Self {
+        Self {
+            page_id: hit.page_id,
+            title: hit.title,
+            excerpt: hit.excerpt,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MovePageRequest {
+    pub id: String,
+    /// `before`, `after`, or `inside`.
+    pub relation: String,
+    pub target_id: String,
 }

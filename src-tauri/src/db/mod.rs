@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
-use rusqlite::Connection;
+use rusqlite::{Connection, OpenFlags, Transaction};
 
 use crate::error::{AppError, Result};
 
@@ -17,6 +17,7 @@ pub const DATABASE_FILE: &str = "sloth-note.db";
 pub struct Database {
     conn: Mutex<Connection>,
     path: PathBuf,
+    read_only: bool,
 }
 
 impl Database {
@@ -34,9 +35,27 @@ impl Database {
         let database = Self {
             conn: Mutex::new(conn),
             path,
+            read_only: false,
         };
         database.migrate()?;
         Ok(database)
+    }
+
+    /// Opens an existing database without the ability to write. Used for
+    /// recovery when the integrity check fails or the file is on read-only
+    /// media: the app must still be able to show the user their pages.
+    pub fn open_read_only(path: impl AsRef<Path>) -> Result<Self> {
+        let path = path.as_ref().to_path_buf();
+        let conn = Connection::open_with_flags(
+            &path,
+            OpenFlags::SQLITE_OPEN_READ_ONLY | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+        )?;
+        conn.busy_timeout(Duration::from_secs(5))?;
+        Ok(Self {
+            conn: Mutex::new(conn),
+            path,
+            read_only: true,
+        })
     }
 
     pub fn open_in_memory() -> Result<Self> {
@@ -45,6 +64,7 @@ impl Database {
         let database = Self {
             conn: Mutex::new(conn),
             path: PathBuf::from(":memory:"),
+            read_only: false,
         };
         database.migrate()?;
         Ok(database)
@@ -54,7 +74,14 @@ impl Database {
         &self.path
     }
 
+    pub fn is_read_only(&self) -> bool {
+        self.read_only
+    }
+
     pub fn migrate(&self) -> Result<i64> {
+        if self.read_only {
+            return migrations::current_version(&self.lock());
+        }
         let mut conn = self.lock();
         migrations::apply(&mut conn)
     }
@@ -75,6 +102,51 @@ impl Database {
         conn.query_row("PRAGMA foreign_keys", [], |row| row.get::<_, i64>(0))
             .map(|value| value == 1)
             .map_err(AppError::from)
+    }
+
+    /// `PRAGMA quick_check` — cheaper than `integrity_check` and enough to catch
+    /// a truncated or corrupt file at launch.
+    pub fn integrity_check(&self) -> Result<()> {
+        let conn = self.lock();
+        let verdict: String = conn.query_row("PRAGMA quick_check", [], |row| row.get(0))?;
+        if verdict == "ok" {
+            Ok(())
+        } else {
+            Err(AppError::Database(format!(
+                "integrity check failed: {verdict}"
+            )))
+        }
+    }
+
+    pub fn with_conn<T>(&self, action: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        let conn = self.lock();
+        action(&conn)
+    }
+
+    pub fn with_write<T>(&self, action: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
+        if self.read_only {
+            return Err(AppError::ReadOnly(
+                "recovery mode: the database is not writable".into(),
+            ));
+        }
+        let conn = self.lock();
+        action(&conn)
+    }
+
+    pub fn with_transaction<T>(
+        &self,
+        action: impl FnOnce(&Transaction<'_>) -> Result<T>,
+    ) -> Result<T> {
+        if self.read_only {
+            return Err(AppError::ReadOnly(
+                "recovery mode: the database is not writable".into(),
+            ));
+        }
+        let mut conn = self.lock();
+        let transaction = conn.transaction()?;
+        let value = action(&transaction)?;
+        transaction.commit()?;
+        Ok(value)
     }
 
     fn lock(&self) -> MutexGuard<'_, Connection> {

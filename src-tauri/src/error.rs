@@ -17,6 +17,18 @@ pub enum AppError {
 
     #[error("{0}")]
     Library(String),
+
+    #[error("save conflict: the page is at revision {current_rev}")]
+    Conflict { current_rev: i64 },
+
+    #[error("page not found")]
+    NotFound,
+
+    #[error("the library is open read-only: {0}")]
+    ReadOnly(String),
+
+    #[error("{0}")]
+    InvalidInput(String),
 }
 
 pub type Result<T> = result::Result<T, AppError>;
@@ -28,6 +40,10 @@ impl AppError {
             Self::LibraryIo { .. } => "library_io",
             Self::Migration { .. } => "migration",
             Self::Library(_) => "library",
+            Self::Conflict { .. } => "conflict",
+            Self::NotFound => "not_found",
+            Self::ReadOnly(_) => "read_only",
+            Self::InvalidInput(_) => "invalid_input",
         }
     }
 }
