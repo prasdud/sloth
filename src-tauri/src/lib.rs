@@ -69,7 +69,10 @@ pub fn run() {
             commands::versions::version_get,
             commands::versions::version_create,
             commands::versions::version_restore,
-            commands::versions::version_diff
+            commands::versions::version_diff,
+            commands::review::annotations_list,
+            commands::review::annotations_replace,
+            commands::review::annotation_set_status
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Sloth Note");

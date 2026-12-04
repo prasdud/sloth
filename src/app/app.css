@@ -221,3 +221,10 @@ body {
 [data-theme="system"] {
   /* Removes the override so the media query applies again. */
 }
+
+/* Review: blocks with an open comment. Decoration-only, never in the document. */
+.sloth-prose .has-comment {
+  box-shadow: inset 2px 0 0 var(--color-warning);
+  padding-left: 0.5em;
+  margin-left: -0.5em;
+}

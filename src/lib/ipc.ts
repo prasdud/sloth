@@ -147,12 +147,46 @@ export const api = {
   versionDiff: (pageId: string, versionId: string): Promise<BlockDiff> =>
     invoke("version_diff", { pageId, versionId }),
 
+  annotationsList: (pageId: string): Promise<Annotation[]> =>
+    invoke("annotations_list", { pageId }),
+  annotationsReplace: (pageId: string, comments: NewComment[]): Promise<Annotation[]> =>
+    invoke("annotations_replace", { pageId, comments }),
+  annotationSetStatus: (id: string, status: AnnotationStatus): Promise<Annotation> =>
+    invoke("annotation_set_status", { id, status }),
+
   settingsGet: (key: string): Promise<string | null> => invoke("settings_get", { key }),
   settingsSet: (key: string, value: string): Promise<void> =>
     invoke("settings_set", { key, value }),
 };
 
 export type Api = typeof api;
+
+export type AnnotationRole = "inaccurate" | "off_topic" | "needs_source" | "weak_claim";
+export type AnnotationStatus = "open" | "resolved" | "dismissed" | "orphaned";
+
+export interface Annotation {
+  id: string;
+  pageId: string;
+  blockId: string;
+  kind: "comment" | "flag";
+  role: AnnotationRole;
+  reason: string;
+  quote: string;
+  prefix: string;
+  suffix: string;
+  status: AnnotationStatus;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewComment {
+  blockId: string;
+  role: AnnotationRole;
+  reason: string;
+  quote?: string;
+  prefix?: string;
+  suffix?: string;
+}
 
 export interface VersionSummary {
   id: string;

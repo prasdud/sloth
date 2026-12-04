@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 
 import { ensureBlockIds } from "./blockId";
+import { setCommentHighlights } from "./commentHighlights";
 import { setFocusMode } from "./focusMode";
 import { buildExtensions, serializeMarkdown } from "./schema";
 import { filterCommands, type SlashCommand } from "./slashCommands";
@@ -30,6 +31,7 @@ export interface EditorProps {
   readOnly: boolean;
   focusMode: boolean;
   reloadToken: number;
+  highlightBlocks: string[];
   onChange: (docJson: string, markdown: string) => void;
 }
 
@@ -231,6 +233,11 @@ export function Editor(props: EditorProps) {
   createEffect(() => {
     const enabled = props.focusMode;
     if (instance) setFocusMode(instance, enabled);
+  });
+
+  createEffect(() => {
+    const blocks = props.highlightBlocks;
+    if (instance) setCommentHighlights(instance, blocks);
   });
 
   onCleanup(() => {

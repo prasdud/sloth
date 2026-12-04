@@ -5,6 +5,7 @@ import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 
 import { BlockId, ensureBlockIds } from "./blockId";
+import { CommentHighlights } from "./commentHighlights";
 import { FocusMode } from "./focusMode";
 
 export interface ExtensionOptions {
@@ -26,6 +27,7 @@ export function buildExtensions(options: ExtensionOptions = {}) {
     Markdown.configure({ indentation: { style: "space", size: 2 } }),
     BlockId.configure(options.generateId ? { generate: options.generateId } : {}),
     FocusMode,
+    CommentHighlights,
   ];
 }
 

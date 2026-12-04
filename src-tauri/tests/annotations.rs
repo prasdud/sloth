@@ -1,0 +1,160 @@
+use sloth_note_lib::error::AppError;
+use sloth_note_lib::library::annotations::NewComment;
+use sloth_note_lib::library::Library;
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    library: Library,
+    page_id: String,
+}
+
+impl Fixture {
+    fn new() -> Self {
+        let dir = tempfile::tempdir().expect("temp dir");
+        let library = Library::open(dir.path().join("library")).expect("open library");
+        let page = library.pages().create(None, "Draft").expect("page");
+        Self {
+            _dir: dir,
+            library,
+            page_id: page.id,
+        }
+    }
+}
+
+fn comment(block: &str, role: &str, reason: &str) -> NewComment {
+    NewComment {
+        block_id: block.to_string(),
+        role: role.to_string(),
+        reason: reason.to_string(),
+        quote: String::new(),
+        prefix: String::new(),
+        suffix: String::new(),
+    }
+}
+
+#[test]
+fn replaces_open_comments_but_keeps_resolved_history() {
+    let fixture = Fixture::new();
+    let annotations = fixture.library.annotations();
+
+    let first = annotations
+        .replace_comments(
+            &fixture.page_id,
+            &[comment("b1", "weak_claim", "No evidence for this.")],
+        )
+        .expect("first pass");
+    assert_eq!(first.len(), 1);
+
+    annotations
+        .set_status(&first[0].id, "resolved")
+        .expect("resolve");
+
+    let second = annotations
+        .replace_comments(
+            &fixture.page_id,
+            &[
+                comment("b2", "needs_source", "Who measured this?"),
+                comment("b3", "off_topic", "This belongs elsewhere."),
+            ],
+        )
+        .expect("second pass");
+
+    assert_eq!(second.len(), 3, "resolved history is kept");
+    let open = annotations
+        .list(&fixture.page_id)
+        .expect("list")
+        .into_iter()
+        .filter(|annotation| annotation.status == "open")
+        .count();
+    assert_eq!(open, 2);
+}
+
+#[test]
+fn rejects_unknown_roles_and_bad_reasons() {
+    let fixture = Fixture::new();
+    let annotations = fixture.library.annotations();
+
+    assert!(annotations
+        .replace_comments(&fixture.page_id, &[comment("b1", "rewrite", "x")])
+        .is_err());
+
+    assert!(annotations
+        .replace_comments(&fixture.page_id, &[comment("b1", "weak_claim", "   ")])
+        .is_err());
+
+    assert!(annotations
+        .replace_comments(
+            &fixture.page_id,
+            &[comment("b1", "weak_claim", &"x".repeat(161))],
+        )
+        .is_err());
+
+    assert!(annotations
+        .replace_comments(
+            &fixture.page_id,
+            &[comment("b1", "weak_claim", "line one\nline two")],
+        )
+        .is_err());
+}
+
+#[test]
+fn status_transitions_are_validated_and_persisted() {
+    let fixture = Fixture::new();
+    let annotations = fixture.library.annotations();
+    let saved = annotations
+        .replace_comments(
+            &fixture.page_id,
+            &[comment("b1", "inaccurate", "The figure is wrong.")],
+        )
+        .expect("pass");
+
+    let dismissed = annotations
+        .set_status(&saved[0].id, "dismissed")
+        .expect("dismiss");
+    assert_eq!(dismissed.status, "dismissed");
+
+    assert!(annotations.set_status(&saved[0].id, "ignored").is_err());
+    assert!(matches!(
+        annotations.set_status("missing", "resolved"),
+        Err(AppError::NotFound)
+    ));
+}
+
+#[test]
+fn an_empty_pass_clears_open_comments() {
+    let fixture = Fixture::new();
+    let annotations = fixture.library.annotations();
+
+    annotations
+        .replace_comments(
+            &fixture.page_id,
+            &[comment("b1", "weak_claim", "No evidence for this.")],
+        )
+        .expect("pass");
+    annotations
+        .replace_comments(&fixture.page_id, &[])
+        .expect("clear");
+
+    assert!(annotations.list(&fixture.page_id).expect("list").is_empty());
+}
+
+#[test]
+fn review_does_not_touch_the_document() {
+    let fixture = Fixture::new();
+    let before = fixture.library.pages().get(&fixture.page_id).expect("page");
+
+    fixture
+        .library
+        .annotations()
+        .replace_comments(
+            &fixture.page_id,
+            &[comment("b1", "weak_claim", "No evidence for this.")],
+        )
+        .expect("pass");
+
+    let after = fixture.library.pages().get(&fixture.page_id).expect("page");
+
+    assert_eq!(after.rev, before.rev, "review must never bump rev");
+    assert_eq!(after.doc_json, before.doc_json);
+    assert_eq!(after.markdown_cache, before.markdown_cache);
+}

@@ -1,0 +1,298 @@
+import { createResource, createSignal, For, Show } from "solid-js";
+
+import {
+  buildReviewPayload,
+  orphanedComments,
+  parseJsonlLines,
+  validateReview,
+} from "../ai/review";
+import { toDomainError } from "../lib/errors";
+import {
+  ai,
+  api,
+  type Annotation,
+  type AnnotationStatus,
+  type NewComment,
+  type Prompts,
+} from "../lib/ipc";
+import { Button } from "../ui/Button";
+
+const ROLE_LABEL: Record<string, string> = {
+  inaccurate: "Inaccurate",
+  off_topic: "Off topic",
+  needs_source: "Needs source",
+  weak_claim: "Weak claim",
+};
+
+const ROLE_STYLE: Record<string, string> = {
+  inaccurate: "bg-danger/15 text-danger",
+  off_topic: "bg-warning/15 text-warning",
+  needs_source: "bg-accent/15 text-accent",
+  weak_claim: "bg-line text-ink-muted",
+};
+
+export function ReviewPanel(props: {
+  pageId: string;
+  pageTitle: string;
+  docJson: string;
+  onClose: () => void;
+  onHighlights: (blockIds: string[]) => void;
+}) {
+  const [annotations, { refetch }] = createResource(() =>
+    api.annotationsList(props.pageId),
+  );
+  const [prompts] = createResource<Prompts>(() => ai.prompts());
+  const [keyStatus] = createResource(() => ai.keyStatus());
+
+  const [running, setRunning] = createSignal(false);
+  const [received, setReceived] = createSignal(0);
+  const [skipped, setSkipped] = createSignal(0);
+  const [note, setNote] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+
+  const blocks = () => buildReviewPayload(props.pageTitle, props.docJson);
+  const open = () =>
+    (annotations() ?? []).filter((annotation) => annotation.status === "open");
+  const orphans = () => orphanedComments(open(), blocks().payload.blocks);
+
+  const refreshHighlights = (list: Annotation[]) => {
+    props.onHighlights(
+      list
+        .filter((annotation) => annotation.status === "open")
+        .map((annotation) => annotation.blockId),
+    );
+  };
+
+  const run = async () => {
+    setError(null);
+    setNote(null);
+    const built = blocks();
+
+    if (built.tooLong) {
+      setError(
+        `This page is ${built.words.toLocaleString()} words; Review is capped at 15,000. Split it first.`,
+      );
+      return;
+    }
+    if (!keyStatus()?.configured) {
+      setError("Add a DeepSeek key in Settings before running a review.");
+      return;
+    }
+    const systemPrompt = prompts()?.review.text;
+    if (!systemPrompt) {
+      setError("The review prompt could not be loaded.");
+      return;
+    }
+
+    setRunning(true);
+    setReceived(0);
+    setSkipped(0);
+
+    let buffer = "";
+    let objects: unknown[] = [];
+    let rejected: Array<{ line: string; reason: string }> = [];
+    let failure: string | null = null;
+
+    try {
+      await ai.stream(
+        { system: systemPrompt, payload: JSON.stringify(built.payload) },
+        (event) => {
+          if (event.type === "line") {
+            setReceived((count) => count + 1);
+            buffer += `${event.line}\n`;
+            const parsed = parseJsonlLines(buffer);
+            objects = objects.concat(parsed.objects);
+            rejected = rejected.concat(parsed.rejected);
+            buffer = parsed.rest;
+          } else if (event.type === "failed") {
+            failure = event.message;
+          }
+        },
+      );
+
+      const tail = parseJsonlLines(`${buffer}\n`);
+      objects = objects.concat(tail.objects);
+      rejected = rejected.concat(tail.rejected);
+
+      const validation = validateReview(objects, built.payload.blocks, built.words);
+      const totalSkipped = rejected.length + validation.rejected.length;
+      setSkipped(totalSkipped);
+
+      const comments: NewComment[] = validation.comments.map((comment) => ({
+        blockId: comment.blockId,
+        role: comment.role,
+        reason: comment.reason,
+        quote: comment.quote,
+      }));
+
+      const saved = await api.annotationsReplace(props.pageId, comments);
+      refreshHighlights(saved);
+
+      if (validation.overCap) {
+        setNote(
+          "The model returned more comments than allowed; the extra ones were dropped.",
+        );
+      } else if (totalSkipped > 0) {
+        setNote(
+          `Kept ${comments.length} comment${comments.length === 1 ? "" : "s"} and skipped ${totalSkipped} invalid line${totalSkipped === 1 ? "" : "s"}.`,
+        );
+      } else {
+        setNote(
+          `Review complete: ${comments.length} comment${comments.length === 1 ? "" : "s"}.`,
+        );
+      }
+
+      if (failure) setError(failure);
+      await refetch();
+    } catch (caught) {
+      setError(toDomainError(caught).message);
+    } finally {
+      setRunning(false);
+    }
+  };
+
+  const setStatus = async (id: string, status: AnnotationStatus) => {
+    try {
+      await api.annotationSetStatus(id, status);
+      const next = (annotations() ?? []).map((annotation) =>
+        annotation.id === id ? { ...annotation, status } : annotation,
+      );
+      refreshHighlights(next);
+      await refetch();
+    } catch (caught) {
+      setError(toDomainError(caught).message);
+    }
+  };
+
+  const reRun = async () => {
+    if (open().length > 0) {
+      const confirmed = window.confirm(
+        "Running Review again replaces the open comments. Resolved and dismissed comments are kept. Continue?",
+      );
+      if (!confirmed) return;
+    }
+    await run();
+  };
+
+  return (
+    <aside
+      class="flex w-80 shrink-0 flex-col border-l border-line bg-surface/60"
+      aria-label="Review comments"
+    >
+      <div class="flex items-center justify-between border-b border-line px-3 py-2">
+        <span class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+          Review
+        </span>
+        <Button variant="ghost" onClick={props.onClose}>
+          Close
+        </Button>
+      </div>
+
+      <div class="flex items-center gap-2 border-b border-line px-3 py-2">
+        <Button variant="solid" disabled={running()} onClick={() => void reRun()}>
+          {running() ? "Reviewing…" : open().length > 0 ? "Run again" : "Run Review"}
+        </Button>
+        <Show when={running()}>
+          <span class="text-[10px] text-ink-muted">{received()} lines</span>
+        </Show>
+        <Show when={!running() && skipped() > 0}>
+          <span class="text-[10px] text-ink-muted">{skipped()} skipped</span>
+        </Show>
+      </div>
+
+      <Show when={note()}>
+        {(message) => (
+          <p class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">
+            {message()}
+          </p>
+        )}
+      </Show>
+      <Show when={error()}>
+        {(message) => (
+          <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
+            {message()}
+          </p>
+        )}
+      </Show>
+
+      <Show when={blocks().tooLong}>
+        <p class="border-b border-line px-3 py-1.5 text-[10px] text-warning">
+          {blocks().words.toLocaleString()} words — over the 15,000-word review cap.
+        </p>
+      </Show>
+
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <Show
+          when={open().length > 0}
+          fallback={
+            <p class="px-3 py-6 text-center text-xs leading-relaxed text-ink-muted">
+              No open comments. Run Review to have the model point at problems. It never
+              changes your text.
+            </p>
+          }
+        >
+          <For each={open()}>
+            {(comment) => (
+              <article class="border-b border-line/60 px-3 py-2">
+                <div class="flex items-center gap-1.5">
+                  <span
+                    class="rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide"
+                    classList={{ [ROLE_STYLE[comment.role] ?? "bg-line"]: true }}
+                  >
+                    {ROLE_LABEL[comment.role] ?? comment.role}
+                  </span>
+                </div>
+
+                <Show when={comment.quote}>
+                  <p class="mt-1 border-l-2 border-line pl-2 text-[11px] italic text-ink-muted">
+                    “{comment.quote}”
+                  </p>
+                </Show>
+
+                <p class="mt-1 text-[11px] leading-relaxed">{comment.reason}</p>
+
+                <div class="mt-1.5 flex gap-1">
+                  <button
+                    class="rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:bg-line/60 hover:text-ink"
+                    onClick={() => void setStatus(comment.id, "resolved")}
+                  >
+                    Resolve
+                  </button>
+                  <button
+                    class="rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:bg-line/60 hover:text-ink"
+                    onClick={() => void setStatus(comment.id, "dismissed")}
+                  >
+                    Dismiss
+                  </button>
+                </div>
+              </article>
+            )}
+          </For>
+        </Show>
+
+        <Show when={orphans().length > 0}>
+          <div class="border-t border-line px-3 py-2">
+            <p class="text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+              Orphaned comments
+            </p>
+            <p class="mt-1 text-[10px] leading-relaxed text-ink-muted">
+              These blocks were deleted or rewritten, so the comments cannot be anchored.
+              They are kept, not silently dropped.
+            </p>
+            <For each={orphans()}>
+              {(comment) => (
+                <p class="mt-1 text-[10px] text-ink-muted">
+                  {ROLE_LABEL[comment.role] ?? comment.role}: {comment.reason}
+                </p>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+
+      <p class="border-t border-line px-3 py-1.5 text-[10px] leading-relaxed text-ink-muted">
+        Review never edits your prose. Comments are stored with the page.
+      </p>
+    </aside>
+  );
+}

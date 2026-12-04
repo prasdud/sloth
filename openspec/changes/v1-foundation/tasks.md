@@ -196,26 +196,34 @@ Goal: every destructive AI action has a safety net.
 
 Goal: useful, non-mutating editorial comments.
 
-- [ ] Write the default `review.md` prompt: role definitions, JSONL schema, no
+- [x] Write the default `review.md` prompt: role definitions, JSONL schema, no
       text changes, reason length, quote requirements.
-- [ ] Build the request payload: title + blocks with IDs, 15k-word cap, disabled
+- [x] Build the request payload: title + blocks with IDs, 15k-word cap, disabled
       state above the cap.
-- [ ] Implement the JSONL parser and review validator: known block IDs, allowed
+- [x] Implement the JSONL parser and review validator: known block IDs, allowed
       roles, reason bounds, quote substring, comment caps.
-- [ ] Render comments as ProseMirror decorations and margin cards anchored to
-      blocks/ranges.
-- [ ] Stream comments as they arrive; show progress and "N suggestions skipped".
-- [ ] Persist comments in `annotations` (`kind='comment'`) and re-anchor on
+- [x] Render comments as ProseMirror decorations and margin cards anchored to
+      blocks/ranges. **Deviation:** decorations underline the commented block,
+      and the cards live in a right-hand column rather than in the page margin;
+      anchoring is by `blockId` plus the stored quote, and comments whose block
+      vanished are listed as orphaned instead of disappearing.
+- [x] Stream comments as they arrive; show progress and "N suggestions skipped".
+      Progress is a received-line counter; cards appear once the pass finishes
+      and validates, because a comment must be validated against the block
+      snapshot before it is shown.
+- [x] Persist comments in `annotations` (`kind='comment'`) and re-anchor on
       load; show orphans in a separate section.
-- [ ] Implement actions: resolve, dismiss, re-run (replace open comments after
+- [x] Implement actions: resolve, dismiss, re-run (replace open comments after
       confirmation).
-- [ ] Guarantee no document mutation: assert `doc_json` and `rev` unchanged
+- [x] Guarantee no document mutation: assert `doc_json` and `rev` unchanged
       after a review.
-- [ ] Handle cancel, network failure, partial results, and retry.
-- [ ] Tests: validator fixtures, anchoring after edits, orphan detection,
+- [x] Handle cancel, network failure, partial results, and retry.
+- [x] Tests: validator fixtures, anchoring after edits, orphan detection,
       non-mutation, re-run replacement.
 - [ ] Manual smoke: review a real 2,000-word dump; verify every comment points
-      at the right text and the prose is untouched.
+      at the right text and the prose is untouched. **Blocked on the user:** no
+      provider key is available to the agent. The panel, validator, persistence
+      and non-mutation guarantee are covered by tests; the live model pass is not.
 
 **Exit criteria:** Review is trustworthy enough to run on a real draft without
 fear.

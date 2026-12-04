@@ -1,4 +1,6 @@
-import { createSignal, Show } from "solid-js";
+import { createSignal, onCleanup, onMount, Show } from "solid-js";
+
+import { ReviewPanel } from "../ai/ReviewPanel";
 
 import { Editor } from "../editor/Editor";
 import { HistoryPanel } from "./HistoryPanel";
@@ -15,6 +17,14 @@ const STATE_LABEL: Record<SaveState, string> = {
 export function PageView(props: { store: PagesStore; readOnly: boolean }) {
   const [focusMode, setFocusMode] = createSignal(false);
   const [historyOpen, setHistoryOpen] = createSignal(false);
+  const [reviewOpen, setReviewOpen] = createSignal(false);
+  const [highlights, setHighlights] = createSignal<string[]>([]);
+
+  onMount(() => {
+    const toggle = () => setReviewOpen((open) => !open);
+    window.addEventListener("sloth:review", toggle);
+    onCleanup(() => window.removeEventListener("sloth:review", toggle));
+  });
 
   const error = () => props.store.error();
   const isConflict = () => error()?.code === "conflict";
@@ -37,6 +47,18 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
             }
           }}
         />
+
+        <button
+          class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+          classList={{
+            "bg-accent/15 text-ink": reviewOpen(),
+            "text-ink-muted hover:bg-line/60 hover:text-ink": !reviewOpen(),
+          }}
+          title="Review (⌘⇧R)"
+          onClick={() => setReviewOpen((open) => !open)}
+        >
+          Review
+        </button>
 
         <button
           class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
@@ -108,6 +130,7 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
               readOnly={props.readOnly}
               focusMode={focusMode()}
               reloadToken={props.store.reloadToken()}
+              highlightBlocks={highlights()}
               onChange={(document, markdown) =>
                 props.store.onDocChange(document, markdown)
               }
@@ -121,6 +144,18 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
               pageId={page().id}
               onClose={() => setHistoryOpen(false)}
               onRestored={() => void props.store.reload()}
+            />
+          )}
+        </Show>
+
+        <Show when={reviewOpen() && props.store.page()}>
+          {(page) => (
+            <ReviewPanel
+              pageId={page().id}
+              pageTitle={props.store.title()}
+              docJson={props.store.docJson()}
+              onHighlights={setHighlights}
+              onClose={() => setReviewOpen(false)}
             />
           )}
         </Show>
