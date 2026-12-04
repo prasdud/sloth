@@ -9,6 +9,7 @@ import {
   type RefactorPlan,
 } from "../ai/refactor";
 import { collectReviewBlocks, parseJsonlLines } from "../ai/review";
+import { provisionalLabels } from "../editor/labels";
 import { toDomainError } from "../lib/errors";
 import { ai, api, type PromptSettings } from "../lib/ipc";
 import { Button } from "../ui/Button";
@@ -27,6 +28,11 @@ export function RefactorPanel(props: {
   onClose: () => void;
   onApply: (docJson: string) => void;
   onInsertBlock: (blockJson: string) => void;
+  labelActions: {
+    accept: (blockId: string) => void;
+    reject: (blockId: string) => void;
+    edit: (blockId: string, text: string) => void;
+  };
 }) {
   const [cuts, { refetch: refetchCuts }] = createResource(() =>
     api.cutsList(props.pageId),
@@ -42,6 +48,7 @@ export function RefactorPanel(props: {
   const [busy, setBusy] = createSignal(false);
 
   const blocks = () => collectReviewBlocks(props.docJson);
+  const labels = () => provisionalLabels(props.docJson);
   const blockText = (blockId: string) =>
     blocks().find((block) => block.blockId === blockId)?.text ?? "(missing block)";
 
@@ -206,6 +213,53 @@ export function RefactorPanel(props: {
       </For>
 
       <div class="min-h-0 flex-1 overflow-y-auto">
+        <Show when={labels().length > 0}>
+          <div class="border-b border-line px-3 py-2">
+            <p class="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+              AI labels to review
+            </p>
+            <p class="mb-2 text-[10px] leading-relaxed text-ink-muted">
+              Accept keeps the heading. Editing makes it your text. Reject deletes it.
+            </p>
+            <For each={labels()}>
+              {(label) => (
+                <div class="mb-1.5 rounded border border-accent/40 bg-accent/5 p-1.5">
+                  <input
+                    class="w-full rounded border border-line bg-canvas px-1.5 py-0.5 text-[11px] outline-none focus:border-accent"
+                    value={label.text}
+                    aria-label="AI label"
+                    onKeyDown={(event) => {
+                      if (event.key === "Enter") {
+                        event.preventDefault();
+                        props.labelActions.edit(label.blockId, event.currentTarget.value);
+                      }
+                    }}
+                    onBlur={(event) => {
+                      if (event.currentTarget.value.trim() !== label.text) {
+                        props.labelActions.edit(label.blockId, event.currentTarget.value);
+                      }
+                    }}
+                  />
+                  <div class="mt-1 flex gap-1">
+                    <button
+                      class="rounded px-1.5 py-0.5 text-[10px] text-accent hover:bg-accent/10"
+                      onClick={() => props.labelActions.accept(label.blockId)}
+                    >
+                      Accept
+                    </button>
+                    <button
+                      class="rounded px-1.5 py-0.5 text-[10px] text-danger hover:bg-danger/10"
+                      onClick={() => props.labelActions.reject(label.blockId)}
+                    >
+                      Reject
+                    </button>
+                  </div>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+
         <Show when={plan()}>
           {(current) => (
             <div class="border-b border-line px-3 py-2">

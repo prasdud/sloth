@@ -12,6 +12,7 @@ import {
 
 import { ensureBlockIds } from "./blockId";
 import { setCommentHighlights } from "./commentHighlights";
+import { acceptLabel, editLabel, rejectLabel } from "./labels";
 import { setFocusMode } from "./focusMode";
 import { buildExtensions, serializeMarkdown } from "./schema";
 import { filterCommands, type SlashCommand } from "./slashCommands";
@@ -25,6 +26,16 @@ interface SlashState {
   from: number;
 }
 
+export interface EditorApi {
+  apply: (docJson: string) => void;
+  insertBlock: (blockJson: string) => void;
+  labels: {
+    accept: (blockId: string) => void;
+    reject: (blockId: string) => void;
+    edit: (blockId: string, text: string) => void;
+  };
+}
+
 export interface EditorProps {
   pageId: string;
   docJson: string;
@@ -33,10 +44,7 @@ export interface EditorProps {
   reloadToken: number;
   highlightBlocks: string[];
   onChange: (docJson: string, markdown: string) => void;
-  onReady?: (api: {
-    apply: (docJson: string) => void;
-    insertBlock: (blockJson: string) => void;
-  }) => void;
+  onReady?: (api: EditorApi) => void;
 }
 
 export function Editor(props: EditorProps) {
@@ -217,6 +225,17 @@ export function Editor(props: EditorProps) {
         } catch {
           // A malformed cut block stays in the pile; nothing is inserted.
         }
+      },
+      labels: {
+        accept: (blockId) => {
+          if (instance) acceptLabel(instance, blockId);
+        },
+        reject: (blockId) => {
+          if (instance) rejectLabel(instance, blockId);
+        },
+        edit: (blockId, text) => {
+          if (instance) editLabel(instance, blockId, text);
+        },
       },
     });
   });

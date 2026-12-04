@@ -3,7 +3,7 @@ import { createSignal, onCleanup, onMount, Show } from "solid-js";
 import { RefactorPanel } from "../ai/RefactorPanel";
 import { ReviewPanel } from "../ai/ReviewPanel";
 
-import { Editor } from "../editor/Editor";
+import { Editor, type EditorApi } from "../editor/Editor";
 import { HistoryPanel } from "./HistoryPanel";
 import type { PagesStore } from "./store";
 import type { SaveState } from "./store";
@@ -21,9 +21,7 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
   const [reviewOpen, setReviewOpen] = createSignal(false);
   const [highlights, setHighlights] = createSignal<string[]>([]);
   const [refactorOpen, setRefactorOpen] = createSignal(false);
-  let editorApi:
-    | { apply: (docJson: string) => void; insertBlock: (blockJson: string) => void }
-    | undefined;
+  let editorApi: EditorApi | undefined;
 
   onMount(() => {
     const toggle = () => setReviewOpen((open) => !open);
@@ -183,6 +181,11 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
                 editorApi?.apply(docJson);
               }}
               onInsertBlock={(blockJson) => editorApi?.insertBlock(blockJson)}
+              labelActions={{
+                accept: (blockId) => editorApi?.labels.accept(blockId),
+                reject: (blockId) => editorApi?.labels.reject(blockId),
+                edit: (blockId, text) => editorApi?.labels.edit(blockId, text),
+              }}
             />
           )}
         </Show>
