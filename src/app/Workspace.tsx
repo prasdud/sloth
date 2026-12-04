@@ -1,25 +1,37 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import { createResource, createSignal, onCleanup, onMount, Show } from "solid-js";
 
 import type { DeleteStrategy, LibraryHealth, PageSummary } from "../lib/ipc";
 import { toDomainError } from "../lib/errors";
 import { Button } from "../ui/Button";
 import { Dialog, DialogActions } from "../ui/Dialog";
+import { api } from "../lib/ipc";
 import { PageView } from "../pages/PageView";
 import { QuickSwitcher } from "../pages/QuickSwitcher";
 import { Sidebar } from "../pages/Sidebar";
 import { createPagesStore } from "../pages/store";
 import { moveTargets } from "../pages/tree";
+import { Settings } from "../settings/Settings";
 
 export function Workspace(props: { health: LibraryHealth }) {
   const store = createPagesStore();
   const [switcherOpen, setSwitcherOpen] = createSignal(false);
   const [sidebarOpen, setSidebarOpen] = createSignal(true);
   const [pendingDelete, setPendingDelete] = createSignal<PageSummary | null>(null);
+  const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [appInfo] = createResource(() => api.appInfo());
   const [strategy, setStrategy] = createSignal<DeleteStrategy>("move_children_up");
 
   onMount(() => {
     void (async () => {
+      // Theme is a per-user preference; apply it before the first paint of
+      // content so light/dark does not flash.
+      try {
+        const theme = await api.settingsGet("ui.theme");
+        if (theme) document.documentElement.dataset["theme"] = theme;
+      } catch {
+        // Cosmetic only.
+      }
       await store.loadExpanded();
       await store.refresh();
       await store.refreshTrash();
@@ -148,6 +160,7 @@ export function Workspace(props: { health: LibraryHealth }) {
               setStrategy("move_children_up");
               setPendingDelete(page);
             }}
+            onOpenSettings={() => setSettingsOpen(true)}
           />
         </Show>
 
@@ -179,6 +192,14 @@ export function Workspace(props: { health: LibraryHealth }) {
 
       <Show when={switcherOpen()}>
         <QuickSwitcher store={store} onClose={closeSwitcher} />
+      </Show>
+
+      <Show when={settingsOpen()}>
+        <Settings
+          health={props.health}
+          version={appInfo()?.version ?? ""}
+          onClose={() => setSettingsOpen(false)}
+        />
       </Show>
 
       <Show when={pendingDelete()}>

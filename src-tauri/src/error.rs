@@ -29,6 +29,12 @@ pub enum AppError {
 
     #[error("{0}")]
     InvalidInput(String),
+
+    #[error("{0}")]
+    Keychain(String),
+
+    #[error("{0}")]
+    Ai(String),
 }
 
 pub type Result<T> = result::Result<T, AppError>;
@@ -44,7 +50,15 @@ impl AppError {
             Self::NotFound => "not_found",
             Self::ReadOnly(_) => "read_only",
             Self::InvalidInput(_) => "invalid_input",
+            Self::Keychain(_) => "keychain",
+            Self::Ai(_) => "ai",
         }
+    }
+}
+
+impl From<crate::ai::AiError> for AppError {
+    fn from(error: crate::ai::AiError) -> Self {
+        Self::Ai(error.to_string())
     }
 }
 

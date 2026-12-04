@@ -158,3 +158,31 @@ pub struct LibraryStateDto {
     pub health: Option<LibraryHealth>,
     pub error: Option<String>,
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiKeyStatus {
+    pub configured: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct AiSettingsDto {
+    pub base_url: String,
+    pub model: String,
+    pub key_configured: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptDto {
+    pub text: String,
+    pub is_default: bool,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PromptsDto {
+    pub review: PromptDto,
+    pub refactor: PromptDto,
+}

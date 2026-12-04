@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { Channel, invoke } from "@tauri-apps/api/core";
 
 /** IPC contract. Every payload here maps 1:1 to a Rust serde struct. */
 
@@ -144,3 +144,59 @@ export const api = {
 };
 
 export type Api = typeof api;
+
+export interface AiKeyStatus {
+  configured: boolean;
+}
+
+export interface AiSettings {
+  baseUrl: string;
+  model: string;
+  keyConfigured: boolean;
+}
+
+export interface PromptSettings {
+  text: string;
+  isDefault: boolean;
+}
+
+export interface Prompts {
+  review: PromptSettings;
+  refactor: PromptSettings;
+}
+
+export interface ChatRequest {
+  system: string;
+  payload: string;
+}
+
+export type AiEvent =
+  | { type: "started" }
+  | { type: "line"; line: string }
+  | { type: "finished" }
+  | { type: "failed"; code: string; message: string }
+  | { type: "cancelled" };
+
+export const ai = {
+  keyStatus: (): Promise<AiKeyStatus> => invoke("ai_key_status"),
+  setKey: (key: string): Promise<AiKeyStatus> => invoke("ai_set_key", { key }),
+  deleteKey: (): Promise<AiKeyStatus> => invoke("ai_delete_key"),
+  checkKey: (): Promise<void> => invoke("ai_check_key"),
+  settings: (): Promise<AiSettings> => invoke("ai_settings_get"),
+  saveSettings: (baseUrl: string, model: string): Promise<AiSettings> =>
+    invoke("ai_settings_set", { baseUrl, model }),
+  cancel: (): Promise<void> => invoke("ai_cancel"),
+
+  /** Runs a streamed completion; every outcome arrives through `onEvent`. */
+  stream: (request: ChatRequest, onEvent: (event: AiEvent) => void): Promise<void> => {
+    const channel = new Channel<AiEvent>();
+    channel.onmessage = onEvent;
+    return invoke("ai_stream", { request, onEvent: channel });
+  },
+
+  prompts: (): Promise<Prompts> => invoke("prompts_get"),
+  setPrompt: (kind: "review" | "refactor", text: string): Promise<Prompts> =>
+    invoke("prompt_set", { kind, text }),
+  resetPrompt: (kind: "review" | "refactor"): Promise<Prompts> =>
+    invoke("prompt_reset", { kind }),
+};

@@ -19,6 +19,7 @@ interface SidebarProps {
   store: PagesStore;
   onQuickSwitcher: () => void;
   onDeleteRequest: (page: PageSummary) => void;
+  onOpenSettings: () => void;
 }
 
 export function Sidebar(props: SidebarProps) {
@@ -258,11 +259,19 @@ export function Sidebar(props: SidebarProps) {
           </Button>
           <Button
             variant="ghost"
-            class="ml-auto"
             title="Trash"
             onClick={() => props.store.setShowTrash(!props.store.showTrash())}
           >
             Trash
+          </Button>
+          <Button
+            variant="ghost"
+            class="ml-auto"
+            title="Settings"
+            aria-label="Settings"
+            onClick={props.onOpenSettings}
+          >
+            ⚙
           </Button>
         </div>
       </div>

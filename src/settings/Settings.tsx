@@ -1,0 +1,514 @@
+import { open } from "@tauri-apps/plugin-dialog";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  For,
+  Show,
+  type JSX,
+} from "solid-js";
+
+import { toDomainError } from "../lib/errors";
+import { ai, api, type AiEvent, type LibraryHealth, type Prompts } from "../lib/ipc";
+import { Button } from "../ui/Button";
+
+type Tab = "general" | "ai" | "prompts" | "data" | "about";
+
+const TABS: Array<{ id: Tab; label: string }> = [
+  { id: "general", label: "General" },
+  { id: "ai", label: "AI Provider" },
+  { id: "prompts", label: "Prompts" },
+  { id: "data", label: "Data" },
+  { id: "about", label: "About" },
+];
+
+export function Settings(props: {
+  health: LibraryHealth;
+  version: string;
+  onClose: () => void;
+}) {
+  const [tab, setTab] = createSignal<Tab>("general");
+
+  return (
+    <div
+      class="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-6"
+      onClick={props.onClose}
+      role="presentation"
+    >
+      <div
+        class="flex h-[34rem] w-full max-w-2xl overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Settings"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <nav
+          class="w-40 shrink-0 border-r border-line bg-canvas/60 p-2"
+          aria-label="Settings sections"
+        >
+          <For each={TABS}>
+            {(item) => (
+              <button
+                class="mb-0.5 block w-full rounded px-2 py-1 text-left text-xs"
+                classList={{
+                  "bg-line/70 text-ink": tab() === item.id,
+                  "text-ink-muted hover:bg-line/40 hover:text-ink": tab() !== item.id,
+                }}
+                onClick={() => setTab(item.id)}
+              >
+                {item.label}
+              </button>
+            )}
+          </For>
+        </nav>
+
+        <div class="flex min-w-0 flex-1 flex-col">
+          <div class="flex items-center justify-between border-b border-line px-4 py-2">
+            <h2 class="text-sm font-semibold">Settings</h2>
+            <Button variant="ghost" onClick={props.onClose}>
+              Close
+            </Button>
+          </div>
+
+          <div class="min-h-0 flex-1 overflow-y-auto p-4">
+            <Show when={tab() === "general"}>
+              <GeneralTab health={props.health} />
+            </Show>
+            <Show when={tab() === "ai"}>
+              <ProviderTab />
+            </Show>
+            <Show when={tab() === "prompts"}>
+              <PromptsTab />
+            </Show>
+            <Show when={tab() === "data"}>
+              <DataTab health={props.health} />
+            </Show>
+            <Show when={tab() === "about"}>
+              <AboutTab version={props.version} />
+            </Show>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Field(props: { label: string; hint?: string; children: JSX.Element }) {
+  return (
+    <label class="mb-3 block">
+      <span class="mb-1 block text-[11px] font-medium text-ink-muted">{props.label}</span>
+      {props.children}
+      <Show when={props.hint}>
+        <span class="mt-1 block text-[10px] text-ink-muted">{props.hint}</span>
+      </Show>
+    </label>
+  );
+}
+
+function GeneralTab(props: { health: LibraryHealth }) {
+  const [theme, setTheme] = createSignal(
+    document.documentElement.dataset["theme"] ?? "system",
+  );
+
+  const applyTheme = async (value: string) => {
+    setTheme(value);
+    document.documentElement.dataset["theme"] = value;
+    try {
+      await api.settingsSet("ui.theme", value);
+    } catch {
+      // Theme is cosmetic; a failed write must not disrupt the session.
+    }
+  };
+
+  return (
+    <div>
+      <Field label="Library">
+        <p class="break-all font-mono text-[11px]">{props.health.libraryPath}</p>
+      </Field>
+      <Field label="Theme" hint="Applies immediately and is remembered per library.">
+        <div class="flex gap-1">
+          <For each={["system", "light", "dark"]}>
+            {(option) => (
+              <button
+                class="rounded border px-2 py-1 text-[11px] capitalize"
+                classList={{
+                  "border-accent bg-accent/10": theme() === option,
+                  "border-line hover:bg-line/40": theme() !== option,
+                }}
+                onClick={() => void applyTheme(option)}
+              >
+                {option}
+              </button>
+            )}
+          </For>
+        </div>
+      </Field>
+      <p class="text-[11px] text-ink-muted">
+        No account, no telemetry. Network access is limited to the provider you configure.
+      </p>
+    </div>
+  );
+}
+
+function ProviderTab() {
+  const [settings] = createResource(() => ai.settings());
+  const [keyStatus, { refetch: refetchKey }] = createResource(() => ai.keyStatus());
+  const [baseUrl, setBaseUrl] = createSignal("");
+  const [model, setModel] = createSignal("");
+  const [loadedDefaults, setLoadedDefaults] = createSignal(false);
+  const [key, setKey] = createSignal("");
+  const [message, setMessage] = createSignal<string | null>(null);
+  const [error, setError] = createSignal<string | null>(null);
+  const [busy, setBusy] = createSignal(false);
+
+  createEffect(() => {
+    const current = settings();
+    if (current && !loadedDefaults()) {
+      setBaseUrl(current.baseUrl);
+      setModel(current.model);
+      setLoadedDefaults(true);
+    }
+  });
+
+  const saveSettings = async () => {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await ai.saveSettings(baseUrl(), model());
+      setMessage("Saved.");
+    } catch (caught) {
+      setError(toDomainError(caught).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const saveKey = async () => {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await ai.setKey(key());
+      setKey("");
+      setMessage("Key stored in the macOS Keychain.");
+      await refetchKey();
+    } catch (caught) {
+      setError(toDomainError(caught).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const deleteKey = async () => {
+    setBusy(true);
+    try {
+      await ai.deleteKey();
+      setMessage("Key removed.");
+      await refetchKey();
+    } catch (caught) {
+      setError(toDomainError(caught).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const checkKey = async () => {
+    setBusy(true);
+    setError(null);
+    setMessage(null);
+    try {
+      await ai.checkKey();
+      setMessage("The key works.");
+    } catch (caught) {
+      setError(toDomainError(caught).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div>
+      <div class="mb-4 flex items-center gap-2">
+        <span
+          class="size-2 rounded-full"
+          classList={{
+            "bg-accent": keyStatus()?.configured ?? false,
+            "bg-line": !(keyStatus()?.configured ?? false),
+          }}
+        />
+        <span class="text-xs">
+          {keyStatus()?.configured ? "Key configured" : "No key configured"}
+        </span>
+        <Show when={keyStatus()?.configured}>
+          <Button variant="ghost" onClick={() => void deleteKey()} disabled={busy()}>
+            Remove
+          </Button>
+          <Button variant="ghost" onClick={() => void checkKey()} disabled={busy()}>
+            Check key
+          </Button>
+        </Show>
+      </div>
+
+      <Field
+        label="API key"
+        hint="Stored in the Keychain. Never written to the database or logs."
+      >
+        <div class="flex gap-1">
+          <input
+            type="password"
+            class="min-w-0 flex-1 rounded border border-line bg-canvas px-2 py-1 font-mono text-xs outline-none focus:border-accent"
+            placeholder="sk-…"
+            value={key()}
+            autocomplete="off"
+            onInput={(event) => setKey(event.currentTarget.value)}
+          />
+          <Button
+            variant="solid"
+            disabled={busy() || key().trim().length < 8}
+            onClick={() => void saveKey()}
+          >
+            Save key
+          </Button>
+        </div>
+      </Field>
+
+      <div class="mb-3 grid grid-cols-2 gap-2">
+        <div>
+          <span class="mb-1 block text-[11px] font-medium text-ink-muted">Base URL</span>
+          <input
+            class="w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-[11px] outline-none focus:border-accent"
+            value={baseUrl()}
+            onInput={(event) => setBaseUrl(event.currentTarget.value)}
+          />
+        </div>
+        <div>
+          <span class="mb-1 block text-[11px] font-medium text-ink-muted">Model</span>
+          <input
+            class="w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-[11px] outline-none focus:border-accent"
+            value={model()}
+            onInput={(event) => setModel(event.currentTarget.value)}
+          />
+        </div>
+      </div>
+
+      <Button disabled={busy()} onClick={() => void saveSettings()}>
+        Save provider settings
+      </Button>
+
+      <Show when={message()}>
+        {(text) => <p class="mt-3 text-[11px] text-accent">{text()}</p>}
+      </Show>
+      <Show when={error()}>
+        {(text) => <p class="mt-3 text-[11px] text-danger">{text()}</p>}
+      </Show>
+
+      <Show when={keyStatus()?.configured}>
+        <DebugStream />
+      </Show>
+    </div>
+  );
+}
+
+function DebugStream() {
+  const [lines, setLines] = createSignal<string[]>([]);
+  const [status, setStatus] = createSignal<"idle" | "streaming" | "done" | "failed">(
+    "idle",
+  );
+
+  const start = async () => {
+    setLines([]);
+    setStatus("streaming");
+
+    const handle = (event: AiEvent) => {
+      if (event.type === "line") setLines((current) => [...current, event.line]);
+      if (event.type === "finished") setStatus("done");
+      if (event.type === "cancelled") setStatus("done");
+      if (event.type === "failed") {
+        setStatus("failed");
+        setLines((current) => [...current, `✕ ${event.code}: ${event.message}`]);
+      }
+    };
+
+    try {
+      await ai.stream(
+        {
+          system:
+            'You are a connectivity test for an editor. Reply with exactly one JSONL object: {"type":"pong"}.',
+          payload: '{"type":"ping"}',
+        },
+        handle,
+      );
+    } catch (caught) {
+      setStatus("failed");
+      setLines((current) => [...current, `✕ ${toDomainError(caught).message}`]);
+    }
+  };
+
+  return (
+    <div class="mt-5 border-t border-line pt-3">
+      <p class="text-[11px] font-medium text-ink-muted">Developer: stream test</p>
+      <p class="mb-2 mt-0.5 text-[10px] text-ink-muted">
+        Temporary pane for verifying streaming and cancellation. It disappears once Review
+        and Refactor use the same channel.
+      </p>
+      <div class="flex gap-1">
+        <Button disabled={status() === "streaming"} onClick={() => void start()}>
+          Send test
+        </Button>
+        <Button disabled={status() !== "streaming"} onClick={() => void ai.cancel()}>
+          Cancel
+        </Button>
+        <span class="self-center text-[10px] text-ink-muted">{status()}</span>
+      </div>
+      <Show when={lines().length > 0}>
+        <pre class="mt-2 max-h-32 overflow-auto rounded border border-line bg-canvas p-2 font-mono text-[10px] leading-relaxed">
+          {lines().join("\n")}
+        </pre>
+      </Show>
+    </div>
+  );
+}
+
+function PromptsTab() {
+  const [prompts, setPrompts] = createSignal<Prompts | null>(null);
+  const [kind, setKind] = createSignal<"review" | "refactor">("review");
+  const [draft, setDraft] = createSignal("");
+  const [message, setMessage] = createSignal<string | null>(null);
+
+  const load = async () => {
+    const loaded = await ai.prompts();
+    setPrompts(loaded);
+    setDraft(loaded.review.text);
+  };
+
+  void load();
+
+  const select = (next: "review" | "refactor") => {
+    setKind(next);
+    const current = prompts();
+    if (current)
+      setDraft(next === "review" ? current.review.text : current.refactor.text);
+    setMessage(null);
+  };
+
+  const save = async () => {
+    const updated = await ai.setPrompt(kind(), draft());
+    setPrompts(updated);
+    const saved = kind() === "review" ? updated.review : updated.refactor;
+    setMessage(saved.isDefault ? "Saved as the default." : "Custom prompt saved.");
+  };
+
+  const reset = async () => {
+    const updated = await ai.resetPrompt(kind());
+    setPrompts(updated);
+    const next = kind() === "review" ? updated.review : updated.refactor;
+    setDraft(next.text);
+    setMessage("Reset to the shipped default.");
+  };
+
+  const current = () => {
+    const loaded = prompts();
+    if (!loaded) return null;
+    return kind() === "review" ? loaded.review : loaded.refactor;
+  };
+
+  return (
+    <div>
+      <div class="mb-2 flex items-center gap-1">
+        <For each={["review", "refactor"] as const}>
+          {(option) => (
+            <button
+              class="rounded border px-2 py-1 text-[11px] capitalize"
+              classList={{
+                "border-accent bg-accent/10": kind() === option,
+                "border-line hover:bg-line/40": kind() !== option,
+              }}
+              onClick={() => select(option)}
+            >
+              {option}
+            </button>
+          )}
+        </For>
+        <Show when={current()}>
+          {(prompt) => (
+            <span class="ml-auto text-[10px] text-ink-muted">
+              {prompt().isDefault ? "shipped default" : "customised"}
+            </span>
+          )}
+        </Show>
+      </div>
+
+      <textarea
+        class="h-56 w-full resize-none rounded border border-line bg-canvas p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-accent"
+        value={draft()}
+        onInput={(event) => setDraft(event.currentTarget.value)}
+      />
+
+      <div class="mt-2 flex items-center gap-2">
+        <Button variant="solid" onClick={() => void save()}>
+          Save prompt
+        </Button>
+        <Button onClick={() => void reset()}>Reset to default</Button>
+        <Show when={message()}>
+          {(text) => <span class="text-[10px] text-ink-muted">{text()}</span>}
+        </Show>
+      </div>
+    </div>
+  );
+}
+
+function DataTab(props: { health: LibraryHealth }) {
+  const [message, setMessage] = createSignal<string | null>(null);
+
+  const exportLibrary = async () => {
+    const destination = await open({ directory: true, multiple: false });
+    if (!destination || Array.isArray(destination)) return;
+    try {
+      const summary = await api.libraryExport(destination);
+      setMessage(`Exported ${summary.pages} pages to ${summary.destination}.`);
+    } catch (caught) {
+      setMessage(`Export failed: ${toDomainError(caught).message}`);
+    }
+  };
+
+  return (
+    <div>
+      <Field label="Database">
+        <p class="break-all font-mono text-[11px]">{props.health.databasePath}</p>
+      </Field>
+      <Field label="Schema">
+        <p class="text-[11px]">
+          v{props.health.schemaVersion} · {props.health.journalMode}
+        </p>
+      </Field>
+      <Button variant="solid" onClick={() => void exportLibrary()}>
+        Export library as Markdown…
+      </Button>
+      <Show when={message()}>
+        {(text) => <p class="mt-3 text-[11px] text-ink-muted">{text()}</p>}
+      </Show>
+      <p class="mt-3 text-[10px] text-ink-muted">
+        Export is one-way. Automatic backups arrive in the release phase.
+      </p>
+    </div>
+  );
+}
+
+function AboutTab(props: { version: string }) {
+  return (
+    <div class="text-xs leading-relaxed text-ink-muted">
+      <p class="text-sm font-semibold text-ink">Sloth Note v{props.version}</p>
+      <p class="mt-2">
+        A local-first writing app for people who think by rambling. The AI points, flags,
+        and reorganises your blocks; it never writes your prose.
+      </p>
+      <ul class="mt-3 space-y-1">
+        <li>MIT licensed.</li>
+        <li>No accounts, no telemetry, no analytics.</li>
+        <li>Notes live in a local SQLite library; Markdown export at any time.</li>
+        <li>Your API key lives in the macOS Keychain.</li>
+      </ul>
+    </div>
+  );
+}

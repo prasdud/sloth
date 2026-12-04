@@ -1,3 +1,4 @@
+pub mod ai;
 pub mod commands;
 pub mod config;
 pub mod db;
@@ -7,6 +8,7 @@ pub mod import_files;
 pub mod ipc;
 pub mod library;
 pub mod prompts;
+pub mod security;
 pub mod state;
 
 use std::time::Instant;
@@ -51,7 +53,18 @@ pub fn run() {
             commands::library::library_open,
             commands::library::library_export,
             commands::library::read_import_files,
-            commands::library::library_inspect
+            commands::library::library_inspect,
+            commands::ai::ai_key_status,
+            commands::ai::ai_set_key,
+            commands::ai::ai_delete_key,
+            commands::ai::ai_check_key,
+            commands::ai::ai_settings_get,
+            commands::ai::ai_settings_set,
+            commands::ai::ai_stream,
+            commands::ai::ai_cancel,
+            commands::ai::prompts_get,
+            commands::ai::prompt_set,
+            commands::ai::prompt_reset
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Sloth Note");

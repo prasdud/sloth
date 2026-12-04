@@ -1,18 +1,22 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use tokio_util::sync::CancellationToken;
+
 use crate::config::Config;
 use crate::error::{AppError, Result};
 use crate::library::{default_library_dir, Library};
+use crate::security::{MacKeychain, SecretStore};
 
 /// Application state managed by Tauri. Libraries are opened on demand so a
 /// library problem surfaces in the UI instead of preventing the window from
 /// appearing.
-#[derive(Debug)]
 pub struct AppState {
     config_dir: PathBuf,
     config: Mutex<Config>,
     library: Mutex<Option<Arc<Library>>>,
+    secrets: Arc<dyn SecretStore>,
+    cancel: Mutex<Option<CancellationToken>>,
 }
 
 impl AppState {
@@ -29,6 +33,8 @@ impl AppState {
             config_dir,
             config: Mutex::new(config),
             library: Mutex::new(library),
+            secrets: Arc::new(MacKeychain::new()),
+            cancel: Mutex::new(None),
         }
     }
 
@@ -38,6 +44,43 @@ impl AppState {
             config_dir,
             config: Mutex::new(Config::default()),
             library: Mutex::new(Some(Arc::new(library))),
+            secrets: Arc::new(MacKeychain::new()),
+            cancel: Mutex::new(None),
+        }
+    }
+
+    /// Replaces the Keychain with an in-memory store (tests, headless runs).
+    pub fn with_secrets(mut self, secrets: Arc<dyn SecretStore>) -> Self {
+        self.secrets = secrets;
+        self
+    }
+
+    pub fn secrets(&self) -> Arc<dyn SecretStore> {
+        Arc::clone(&self.secrets)
+    }
+
+    pub fn set_cancel(&self, token: CancellationToken) {
+        *self
+            .cancel
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(token);
+    }
+
+    pub fn clear_cancel(&self) {
+        *self
+            .cancel
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = None;
+    }
+
+    pub fn cancel_stream(&self) {
+        if let Some(token) = self
+            .cancel
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+            .take()
+        {
+            token.cancel();
         }
     }
 

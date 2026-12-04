@@ -130,25 +130,34 @@ edits and restarts, and Markdown round-trips the corpus.
 
 Goal: a user can plug in a DeepSeek key and stream a response.
 
-- [ ] Build the Settings surface: General, AI Provider, Prompts, Data, About.
-- [ ] Implement Keychain commands: set, has, delete; service
+- [x] Build the Settings surface: General, AI Provider, Prompts, Data, About.
+- [x] Implement Keychain commands: set, has, delete; service
       `app.slothnote.desktop`, account `deepseek`.
-- [ ] Implement the `LlmProvider` trait and the DeepSeek adapter
+- [x] Implement the `LlmProvider` trait and the DeepSeek adapter
       (OpenAI-compatible, `stream: true`).
-- [ ] Wire Tauri channels for `Started`, `Line`, `Finished`, `Failed`,
+- [x] Wire Tauri channels for `Started`, `Line`, `Finished`, `Failed`,
       `Cancelled`; implement cancellation.
-- [ ] Add the connection test ("Check key") with a small request and clear
+- [x] Add the connection test ("Check key") with a small request and clear
       errors.
-- [ ] Provider settings: base URL, model, key state; never return the key to
+- [x] Provider settings: base URL, model, key state; never return the key to
       the frontend.
-- [ ] Prompt editor: default text, override, reset to default, stored in
+- [x] Prompt editor: default text, override, reset to default, stored in
       `settings`.
-- [ ] Disable AI actions with an explanatory state when no key is present.
-- [ ] Redact keys, headers, and page text from errors and logs.
-- [ ] Tests: SSE parsing with recorded fixtures, cancellation, redaction,
-      missing-key state.
+- [x] Disable AI actions with an explanatory state when no key is present.
+      No AI action buttons exist yet (Review/Refactor land in Phases 5–6); the
+      gate is `aiKeyStatus` plus the key-dependent controls in Settings, and
+      `AiError::MissingKey` short-circuits before any network call.
+- [x] Redact keys, headers, and page text from errors and logs.
+- [x] Tests: SSE parsing with recorded fixtures, cancellation, redaction,
+      missing-key state. 48 Rust unit tests: SSE decoder across chunk
+      boundaries, CRLF, multi-line data and `[DONE]`; line assembler; cancel-vs
+      future race; redaction of `sk-`/`key-`/`token-`/Bearer; missing key;
+      request body shape.
 - [ ] Manual smoke: enter a real key, pass the connection test, watch a streamed
-      response in a temporary debug pane, cancel mid-stream.
+      response in a temporary debug pane, cancel mid-stream. **Blocked on the
+      user:** no DeepSeek key is available to the agent and no live provider call
+      may be made from CI. The debug pane (Settings → AI Provider → Developer)
+      is built and waits for a key.
 
 **Exit criteria:** a valid key streams a response; an invalid key produces a
 clear, redacted error; nothing secret touches SQLite or logs.
