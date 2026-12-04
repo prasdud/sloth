@@ -1,7 +1,8 @@
-import { Show } from "solid-js";
+import { createSignal, Show } from "solid-js";
 
-import type { SaveState } from "./store";
+import { Editor } from "../editor/Editor";
 import type { PagesStore } from "./store";
+import type { SaveState } from "./store";
 
 const STATE_LABEL: Record<SaveState, string> = {
   saved: "Saved",
@@ -11,7 +12,7 @@ const STATE_LABEL: Record<SaveState, string> = {
 };
 
 export function PageView(props: { store: PagesStore; readOnly: boolean }) {
-  let textRef: HTMLTextAreaElement | undefined;
+  const [focusMode, setFocusMode] = createSignal(false);
 
   const error = () => props.store.error();
   const isConflict = () => error()?.code === "conflict";
@@ -30,10 +31,23 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
           onKeyDown={(event) => {
             if (event.key === "Enter") {
               event.preventDefault();
-              textRef?.focus();
+              document.querySelector<HTMLElement>(".sloth-prose")?.focus();
             }
           }}
         />
+
+        <button
+          class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+          classList={{
+            "bg-accent/15 text-ink": focusMode(),
+            "text-ink-muted hover:bg-line/60 hover:text-ink": !focusMode(),
+          }}
+          title="Focus mode: dim everything but the current block"
+          onClick={() => setFocusMode((value) => !value)}
+        >
+          Focus
+        </button>
+
         <span
           class="shrink-0 text-[11px] text-ink-muted"
           classList={{ "text-danger": props.store.saveState() === "error" }}
@@ -71,22 +85,21 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
         </p>
       </Show>
 
-      <textarea
-        ref={(element) => {
-          textRef = element;
-        }}
-        class="mx-auto mt-6 min-h-0 w-full max-w-[72ch] flex-1 resize-none bg-transparent px-10 pb-16 text-[15px] leading-7 outline-none placeholder:text-ink-muted/60"
-        value={props.store.text()}
-        placeholder="Start dumping your thoughts…"
-        aria-label="Page body"
-        spellcheck
-        disabled={props.readOnly}
-        onBlur={() => void props.store.flush()}
-        onInput={(event) => props.store.onTextInput(event.currentTarget.value)}
-      />
+      <Show when={props.store.page()}>
+        {(page) => (
+          <Editor
+            pageId={page().id}
+            docJson={props.store.docJson()}
+            readOnly={props.readOnly}
+            focusMode={focusMode()}
+            onChange={(document, markdown) => props.store.onDocChange(document, markdown)}
+          />
+        )}
+      </Show>
 
       <div class="border-t border-line px-10 py-1.5 text-[10px] text-ink-muted">
-        Markdown editing · autosaves after 500 ms · ⌘S saves now
+        Slash <span class="font-mono">/</span> for blocks · autosaves after 500 ms · ⌘S
+        saves now
       </div>
     </div>
   );

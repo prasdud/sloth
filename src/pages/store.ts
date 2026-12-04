@@ -9,7 +9,6 @@ import {
   type Page,
   type PageSummary,
 } from "../lib/ipc";
-import { markdownToDoc } from "../lib/markdown";
 import { ancestorsOf } from "./tree";
 
 export type SaveState = "saved" | "dirty" | "saving" | "error";
@@ -29,6 +28,7 @@ export function createPagesStore(client: Api = api) {
   const [page, setPage] = createSignal<Page | null>(null);
   const [title, setTitle] = createSignal("");
   const [text, setText] = createSignal("");
+  const [docJson, setDocJson] = createSignal("");
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
   const [error, setError] = createSignal<DomainError | null>(null);
   const [showTrash, setShowTrash] = createSignal(false);
@@ -101,12 +101,18 @@ export function createPagesStore(client: Api = api) {
 
   const loadPage = async (id: string) => {
     const loaded = await client.pageGet(id);
-    setPage(loaded);
+    // Draft signals first: the editor mount reads docJson synchronously, so
+    // setting `page` before the draft would construct an empty document.
     setTitle(loaded.title);
     setText(loaded.markdownCache);
+    setDocJson(loaded.docJson);
     setSaveState("saved");
+    // Reset dirty flags before mounting the editor: its first update (block-id
+    // assignment) must be allowed to schedule its own save, not be cancelled
+    // by this load finishing.
     titleDirty = false;
     textDirty = false;
+    setPage(loaded);
   };
 
   /** Writes any pending edits. Safe to call when nothing is dirty. */
@@ -133,18 +139,18 @@ export function createPagesStore(client: Api = api) {
 
     if (textDirty) {
       const markdown = text();
-      const docJson = JSON.stringify(markdownToDoc(markdown));
+      const document = docJson();
       textDirty = false;
       setSaveState("saving");
       try {
-        const result = await client.pageSave(current.id, current.rev, docJson, markdown);
+        const result = await client.pageSave(current.id, current.rev, document, markdown);
         setSaveState("saved");
         setError(null);
         setPage({
           ...(page() ?? current),
           rev: result.rev,
           updatedAt: result.updatedAt,
-          docJson,
+          docJson: document,
           markdownCache: markdown,
         });
         await refresh();
@@ -175,6 +181,7 @@ export function createPagesStore(client: Api = api) {
       setPage(null);
       setTitle("");
       setText("");
+      setDocJson("");
       setSaveState("saved");
       return;
     }
@@ -258,8 +265,10 @@ export function createPagesStore(client: Api = api) {
     schedule();
   };
 
-  const onTextInput = (value: string) => {
-    setText(value);
+  /** Called by the editor with both representations in one change. */
+  const onDocChange = (document: string, markdown: string) => {
+    setDocJson(document);
+    setText(markdown);
     textDirty = true;
     setSaveState("dirty");
     schedule();
@@ -281,6 +290,7 @@ export function createPagesStore(client: Api = api) {
     page,
     title,
     text,
+    docJson,
     saveState,
     error,
     showTrash,
@@ -301,7 +311,7 @@ export function createPagesStore(client: Api = api) {
     movePage,
     search,
     onTitleInput,
-    onTextInput,
+    onDocChange,
     flush,
     retry,
     setError,

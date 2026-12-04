@@ -22,6 +22,17 @@ four seconds after ready, before the process is terminated.
 | 2026-12-04 | dev (`cargo build`) | 893 ms | not sampled | not applicable | `pnpm tauri dev`; includes vite + debug binary |
 | 2026-12-04 | release | 659 ms first run, 159–194 ms warm (4 runs) | 103–117 MB | not applicable | Phase 0 shell only; budget ≤ 2.0 s / ≤ 250 MB |
 
+Phase 2 adds the editor measurement:
+
+| Date | Build | Keystroke p50 / p95 at 25k words | How |
+| --- | --- | --- | --- |
+| 2026-12-05 | jsdom (vitest) | 0.11 ms / 1.45 ms (max 3.24, 120 trials) | `pnpm perf:editor` |
+
+**Caveat:** jsdom has no compositor, layout, or paint, so this is a lower bound
+on the ProseMirror transaction cost, not a real typing measurement. The 16 ms
+budget must be confirmed in the release app with a real keyboard; that check is
+still owed in Phase 7.
+
 Phase 0 shell sits well inside both budgets. The release cold start is
 159–194 ms once the binary and library are in the OS page cache; 659 ms is the
 first run after a build, which is the number to watch when features land.

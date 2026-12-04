@@ -8,7 +8,7 @@ import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { toDomainError } from "../lib/errors";
 import { parseFrontmatter } from "../lib/frontmatter";
 import { api, type PageSummary } from "../lib/ipc";
-import { markdownToDoc } from "../lib/markdown";
+import { markdownToDocJson } from "../editor/schema";
 import { Button } from "../ui/Button";
 import type { PagesStore } from "./store";
 import { visibleRows } from "./tree";
@@ -60,7 +60,7 @@ export function Sidebar(props: SidebarProps) {
         }
 
         const { id, title, body } = parseFrontmatter(file.contents);
-        const docJson = JSON.stringify(markdownToDoc(body));
+        const docJson = markdownToDocJson(body);
         try {
           await api.pageImport({
             id: id ?? null,

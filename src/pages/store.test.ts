@@ -152,7 +152,7 @@ describe("pages store", () => {
 
     await store.refresh();
     await store.select("a");
-    store.onTextInput("edited body");
+    store.onDocChange('{"type":"doc","content":[]}', "edited body");
     expect(store.saveState()).toBe("dirty");
 
     await vi.advanceTimersByTimeAsync(600);
@@ -176,7 +176,7 @@ describe("pages store", () => {
     const ahead = pages.get("a");
     if (ahead) ahead.rev = 9;
 
-    store.onTextInput("my local text");
+    store.onDocChange('{"type":"doc"}', "my local text");
     await vi.advanceTimersByTimeAsync(600);
 
     expect(store.saveState()).toBe("error");
@@ -197,7 +197,7 @@ describe("pages store", () => {
 
     await store.refresh();
     await store.select("a");
-    store.onTextInput("saved on switch");
+    store.onDocChange('{"type":"doc"}', "saved on switch");
 
     await store.select("b");
 

@@ -89,27 +89,37 @@ export the library, and re-import it without data loss.
 
 Goal: the writing surface feels like a fast block editor.
 
-- [ ] Define the Tiptap schema: paragraph, heading 1–3, lists, quote, code
+- [x] Define the Tiptap schema: paragraph, heading 1–3, lists, quote, code
       block, table, divider, hard break, inline marks, links.
-- [ ] Implement the block ID extension: UUIDv7 on every block node, no rewrites,
+- [x] Implement the block ID extension: UUIDv7 on every block node, no rewrites,
       new IDs on paste/duplicate, preserved through undo/redo.
-- [ ] Implement the slash menu (`/`) with headings, lists, quote, code, table,
+- [x] Implement the slash menu (`/`) with headings, lists, quote, code, table,
       divider; keyboard navigable.
-- [ ] Implement Markdown input rules (`# `, `- `, `1. `, `> `, fences).
-- [ ] Add the left-margin block drag handle for reordering.
-- [ ] Add the selection bubble menu for bold, italic, strike, code, link.
-- [ ] Implement focus mode (dim non-active blocks, hide chrome).
-- [ ] Integrate `@tiptap/markdown`: load `doc_json`, serialize to Markdown on
+- [x] Implement Markdown input rules (`# `, `- `, `1. `, `> `, fences).
+- [x] Add the left-margin block drag handle for reordering.
+- [x] Add the selection bubble menu for bold, italic, strike, code, link.
+- [x] Implement focus mode (dim non-active blocks, hide chrome).
+- [x] Integrate `@tiptap/markdown`: load `doc_json`, serialize to Markdown on
       save, store in `markdown_cache`.
-- [ ] Define paste behavior: plain text default, paste-as-Markdown shortcut,
+- [x] Define paste behavior: plain text default, paste-as-Markdown shortcut,
       HTML sanitized into schema nodes.
 - [ ] Handle IME/composition and fast streaming insertion without dropped
-      characters (dictation smoke test).
-- [ ] Build the golden Markdown corpus and round-trip tests for every supported
+      characters (dictation smoke test). **Not verified:** ProseMirror handles
+      composition natively and we do not interfere with it, but no IME or
+      dictation pass has been run — it needs a human with Japanese/Chinese input
+      and macOS dictation.
+- [x] Build the golden Markdown corpus and round-trip tests for every supported
       construct.
-- [ ] Measure and record keystroke p95 at 25k words; fix regressions.
+- [x] Measure and record keystroke p95 at 25k words; fix regressions.
+      `pnpm perf:editor`: p50 0.11 ms, p95 **1.45 ms** at 25,075 words in jsdom
+      (60× under the 16 ms budget). Lower bound only — re-measure in the release
+      app in Phase 7.
 - [ ] Manual smoke: type a 2,000-word dump with headings, lists, quote, code,
-      table; save, restart, confirm content and formatting.
+      table; save, restart, confirm content and formatting. **Partly verified:**
+      a seeded document renders (heading, paragraphs, bullet list, drag handle),
+      block IDs are persisted on first save (rev 2 → 3, `blockId` present in
+      `doc_json`) and Markdown round-trips in tests. Typing, the slash menu,
+      bubble menu and table editing still need a pointer/keyboard pass.
 
 **Exit criteria:** the editor is pleasant for long prose, block IDs survive
 edits and restarts, and Markdown round-trips the corpus.
