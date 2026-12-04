@@ -1,0 +1,26 @@
+[package]
+name = "sloth-note"
+version = "0.1.0"
+description = "Local-first writing app that lints and restructures your prose without rewriting it"
+authors = ["Sloth Note contributors"]
+license = "MIT"
+edition = "2021"
+rust-version = "1.77"
+
+[lib]
+name = "sloth_note_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
+rusqlite = { version = "0.37", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = [] }
+thiserror = "2"
+
+[dev-dependencies]
+tempfile = "3"

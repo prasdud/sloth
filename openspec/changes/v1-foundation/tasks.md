@@ -12,31 +12,33 @@ Legend: `- [ ]` not started · `- [x]` done.
 Goal: a launching Tauri + Solid app with a database, tooling, CI, and measured
 baselines. No product features.
 
-- [ ] Install prerequisites on the dev machine: Rust (stable), `pnpm`, Xcode
+- [x] Install prerequisites on the dev machine: Rust (stable), `pnpm`, Xcode
       command line tools, Tauri v2 prerequisites.
-- [ ] Scaffold the repo: Tauri v2.13.x, Vite, SolidJS, TypeScript strict,
+- [x] Scaffold the repo: Tauri v2.13.x, Vite, SolidJS, TypeScript strict,
       Tailwind CSS.
-- [ ] Create the target folder structure from `AGENTS.md` §5.
-- [ ] Pin versions in `package.json` / `Cargo.toml`; commit lockfiles.
-- [ ] Configure ESLint, Prettier, `rustfmt`, and `clippy`.
-- [ ] Add Vitest and a temp-directory SQLite test harness for Rust.
-- [ ] Implement the SQLite connection layer: WAL, foreign keys, single writer,
+- [x] Create the target folder structure from `AGENTS.md` §5.
+- [x] Pin versions in `package.json` / `Cargo.toml`; commit lockfiles.
+- [x] Configure ESLint, Prettier, `rustfmt`, and `clippy`.
+- [x] Add Vitest and a temp-directory SQLite test harness for Rust.
+- [x] Implement the SQLite connection layer: WAL, foreign keys, single writer,
       `schema_migrations` table, migration runner.
-- [ ] Add migration `001_initial.sql` with the v1 schema from `design.md` §3.
-- [ ] Configure the main window: macOS 13+, min size, hidden titlebar, sidebar
+- [x] Add migration `001_initial.sql` with the v1 schema from `design.md` §3.
+- [x] Configure the main window: macOS 13+, min size, hidden titlebar, sidebar
       + content layout, light/dark following the system.
-- [ ] Define the typed IPC contract skeleton in `src/lib/ipc.ts` and Rust
+- [x] Define the typed IPC contract skeleton in `src/lib/ipc.ts` and Rust
       command stubs (`library.health`, `app.info`).
-- [ ] Seed `src-tauri/prompts/review.md` and `refactor.md` with placeholders
+- [x] Seed `src-tauri/prompts/review.md` and `refactor.md` with placeholders
       and `include_str!` loading.
-- [ ] Add `.gitignore` for `node_modules`, `target`, `dist`, `.DS_Store`,
+- [x] Add `.gitignore` for `node_modules`, `target`, `dist`, `.DS_Store`,
       local libraries, and exported test data.
-- [ ] Add CI (macOS): install, typecheck, lint, Vitest, `cargo fmt --check`,
+- [x] Add CI (macOS): install, typecheck, lint, Vitest, `cargo fmt --check`,
       `clippy -D warnings`, `cargo test`, production build smoke.
-- [ ] Add a performance baseline script and record cold start, idle RSS, and
-      empty-editor keystroke latency.
-- [ ] Write a minimal `README.md` (what it is, how to run, license).
-- [ ] Decide and record the bundle identifier in `tauri.conf.json`.
+- [x] Add a performance baseline script and record cold start, idle RSS, and
+      empty-editor keystroke latency. Cold start **159–659 ms** and idle RSS
+      **103–117 MB** recorded in `docs/perf.md`; keystroke latency needs the
+      editor, so it is recorded there as deferred to Phase 2.
+- [x] Write a minimal `README.md` (what it is, how to run, license).
+- [x] Decide and record the bundle identifier in `tauri.conf.json`.
 
 **Exit criteria:** `pnpm tauri dev` opens a window; a fresh library creates
 `sloth-note.db` with the v1 schema; CI is green; baseline numbers are recorded

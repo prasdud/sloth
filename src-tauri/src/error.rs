@@ -1,0 +1,50 @@
+use std::result;
+
+/// Domain errors. Anything that crosses IPC is serialised as
+/// `{ code, message }` and the message is never allowed to contain page text,
+/// API keys, or request headers. SQL values are never formatted into these
+/// strings; only static context and driver diagnostics are.
+#[derive(Debug, thiserror::Error)]
+pub enum AppError {
+    #[error("database error: {0}")]
+    Database(String),
+
+    #[error("could not prepare the library at {path}: {detail}")]
+    LibraryIo { path: String, detail: String },
+
+    #[error("migration {version} failed: {detail}")]
+    Migration { version: i64, detail: String },
+
+    #[error("{0}")]
+    Library(String),
+}
+
+pub type Result<T> = result::Result<T, AppError>;
+
+impl AppError {
+    pub fn code(&self) -> &'static str {
+        match self {
+            Self::Database(_) => "database",
+            Self::LibraryIo { .. } => "library_io",
+            Self::Migration { .. } => "migration",
+            Self::Library(_) => "library",
+        }
+    }
+}
+
+impl From<rusqlite::Error> for AppError {
+    fn from(error: rusqlite::Error) -> Self {
+        Self::Database(error.to_string())
+    }
+}
+
+impl serde::Serialize for AppError {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> result::Result<S::Ok, S::Error> {
+        use serde::ser::SerializeStruct;
+
+        let mut state = serializer.serialize_struct("AppError", 2)?;
+        state.serialize_field("code", self.code())?;
+        state.serialize_field("message", &self.to_string())?;
+        state.end()
+    }
+}

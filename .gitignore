@@ -1,0 +1,23 @@
+# JavaScript
+node_modules/
+dist/
+*.local
+.vite/
+
+# Rust
+target/
+src-tauri/gen/
+
+# OS
+.DS_Store
+
+# Local data: never commit a library, exports, or backups
+*.db
+*.db-wal
+*.db-shm
+local-libraries/
+exported-test-data/
+
+# Tooling caches
+coverage/
+.eslintcache
