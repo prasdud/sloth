@@ -128,7 +128,7 @@ impl<'a> PageRepository<'a> {
         validate_document(doc_json, markdown)?;
         let title = normalise_title(title);
 
-        self.db.with_transaction(|tx| {
+        let (page, keep_requested) = self.db.with_transaction(|tx| {
             if let Some(parent) = parent_id {
                 ensure_live(tx, parent)?;
             }
@@ -158,7 +158,16 @@ impl<'a> PageRepository<'a> {
             let page = fetch(tx, &page_id)?;
             index_page(tx, &page)?;
             Ok((page, keep_requested))
-        })
+        })?;
+
+        super::versions::VersionRepository::new(self.db).create(
+            &page.id,
+            &page.doc_json,
+            &page.markdown_cache,
+            "import",
+        )?;
+
+        Ok((page, keep_requested))
     }
 
     pub fn get(&self, id: &str) -> Result<Page> {
@@ -218,7 +227,7 @@ impl<'a> PageRepository<'a> {
     ) -> Result<SaveResult> {
         validate_document(doc_json, markdown)?;
 
-        self.db.with_transaction(|tx| {
+        let result = self.db.with_transaction(|tx| {
             let current = fetch(tx, id)?;
             if current.deleted_at.is_some() {
                 return Err(AppError::InvalidInput(
@@ -251,7 +260,17 @@ impl<'a> PageRepository<'a> {
                 rev: saved.rev,
                 updated_at: saved.updated_at,
             })
-        })
+        })?;
+
+        // Hourly autosave snapshots are written outside the save transaction so
+        // a retention failure cannot roll back the user's document.
+        let versions = super::versions::VersionRepository::new(self.db);
+        if versions.autosave_due(id)? {
+            let page = self.get(id)?;
+            versions.create(id, &page.doc_json, &page.markdown_cache, "autosave")?;
+        }
+
+        Ok(result)
     }
 
     pub fn duplicate(&self, id: &str) -> Result<Page> {
@@ -488,7 +507,7 @@ fn map_page(row: &rusqlite::Row<'_>) -> rusqlite::Result<Page> {
     })
 }
 
-fn fetch(conn: &Connection, id: &str) -> Result<Page> {
+pub(crate) fn fetch(conn: &Connection, id: &str) -> Result<Page> {
     conn.query_row(
         &format!("SELECT {COLUMNS} FROM pages WHERE id = ?1"),
         params![id],

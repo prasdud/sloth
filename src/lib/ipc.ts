@@ -138,12 +138,39 @@ export const api = {
   pagesSearch: (query: string, limit = 20): Promise<SearchHit[]> =>
     invoke("pages_search", { query, limit }),
 
+  versionsList: (pageId: string, limit = 100): Promise<VersionSummary[]> =>
+    invoke("versions_list", { pageId, limit }),
+  versionGet: (id: string): Promise<VersionDetail> => invoke("version_get", { id }),
+  versionCreate: (pageId: string): Promise<VersionSummary> =>
+    invoke("version_create", { pageId }),
+  versionRestore: (id: string): Promise<Page> => invoke("version_restore", { id }),
+  versionDiff: (pageId: string, versionId: string): Promise<BlockDiff> =>
+    invoke("version_diff", { pageId, versionId }),
+
   settingsGet: (key: string): Promise<string | null> => invoke("settings_get", { key }),
   settingsSet: (key: string, value: string): Promise<void> =>
     invoke("settings_set", { key, value }),
 };
 
 export type Api = typeof api;
+
+export interface VersionSummary {
+  id: string;
+  source: "autosave" | "manual" | "ai_apply" | "restore" | "import";
+  createdAt: string;
+  sizeBytes: number;
+}
+
+export interface VersionDetail extends VersionSummary {
+  pageId: string;
+  docJson: string;
+  markdownCache: string;
+}
+
+export interface BlockDiff {
+  added: number;
+  removed: number;
+}
 
 export interface AiKeyStatus {
   configured: boolean;

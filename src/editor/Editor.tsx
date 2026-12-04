@@ -29,6 +29,7 @@ export interface EditorProps {
   docJson: string;
   readOnly: boolean;
   focusMode: boolean;
+  reloadToken: number;
   onChange: (docJson: string, markdown: string) => void;
 }
 
@@ -36,6 +37,7 @@ export function Editor(props: EditorProps) {
   let mount!: HTMLDivElement;
   let instance: TiptapEditor | undefined;
   let lastPageId: string | null = null;
+  let lastReloadToken = props.reloadToken;
 
   const [slash, setSlash] = createSignal<SlashState | null>(null);
   const [slashIndex, setSlashIndex] = createSignal(0);
@@ -206,6 +208,18 @@ export function Editor(props: EditorProps) {
       setSlash(null);
       setBubble(null);
       setLinkOpen(false);
+    });
+  });
+
+  createEffect(() => {
+    const token = props.reloadToken;
+    if (!instance || token === lastReloadToken) return;
+    lastReloadToken = token;
+
+    untrack(() => {
+      instance?.commands.setContent(ensureBlockIds(parseDoc(props.docJson)), {
+        emitUpdate: false,
+      });
     });
   });
 

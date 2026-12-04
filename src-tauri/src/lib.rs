@@ -64,7 +64,12 @@ pub fn run() {
             commands::ai::ai_cancel,
             commands::ai::prompts_get,
             commands::ai::prompt_set,
-            commands::ai::prompt_reset
+            commands::ai::prompt_reset,
+            commands::versions::versions_list,
+            commands::versions::version_get,
+            commands::versions::version_create,
+            commands::versions::version_restore,
+            commands::versions::version_diff
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Sloth Note");

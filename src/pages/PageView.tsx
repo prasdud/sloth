@@ -1,6 +1,7 @@
 import { createSignal, Show } from "solid-js";
 
 import { Editor } from "../editor/Editor";
+import { HistoryPanel } from "./HistoryPanel";
 import type { PagesStore } from "./store";
 import type { SaveState } from "./store";
 
@@ -13,6 +14,7 @@ const STATE_LABEL: Record<SaveState, string> = {
 
 export function PageView(props: { store: PagesStore; readOnly: boolean }) {
   const [focusMode, setFocusMode] = createSignal(false);
+  const [historyOpen, setHistoryOpen] = createSignal(false);
 
   const error = () => props.store.error();
   const isConflict = () => error()?.code === "conflict";
@@ -35,6 +37,18 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
             }
           }}
         />
+
+        <button
+          class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+          classList={{
+            "bg-accent/15 text-ink": historyOpen(),
+            "text-ink-muted hover:bg-line/60 hover:text-ink": !historyOpen(),
+          }}
+          title="Version history"
+          onClick={() => setHistoryOpen((open) => !open)}
+        >
+          History
+        </button>
 
         <button
           class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
@@ -85,17 +99,32 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
         </p>
       </Show>
 
-      <Show when={props.store.page()}>
-        {(page) => (
-          <Editor
-            pageId={page().id}
-            docJson={props.store.docJson()}
-            readOnly={props.readOnly}
-            focusMode={focusMode()}
-            onChange={(document, markdown) => props.store.onDocChange(document, markdown)}
-          />
-        )}
-      </Show>
+      <div class="flex min-h-0 flex-1">
+        <Show when={props.store.page()}>
+          {(page) => (
+            <Editor
+              pageId={page().id}
+              docJson={props.store.docJson()}
+              readOnly={props.readOnly}
+              focusMode={focusMode()}
+              reloadToken={props.store.reloadToken()}
+              onChange={(document, markdown) =>
+                props.store.onDocChange(document, markdown)
+              }
+            />
+          )}
+        </Show>
+
+        <Show when={historyOpen() && props.store.page()}>
+          {(page) => (
+            <HistoryPanel
+              pageId={page().id}
+              onClose={() => setHistoryOpen(false)}
+              onRestored={() => void props.store.reload()}
+            />
+          )}
+        </Show>
+      </div>
 
       <div class="border-t border-line px-10 py-1.5 text-[10px] text-ink-muted">
         Slash <span class="font-mono">/</span> for blocks · autosaves after 500 ms · ⌘S

@@ -32,6 +32,7 @@ export function createPagesStore(client: Api = api) {
   const [saveState, setSaveState] = createSignal<SaveState>("saved");
   const [error, setError] = createSignal<DomainError | null>(null);
   const [showTrash, setShowTrash] = createSignal(false);
+  const [reloadToken, setReloadToken] = createSignal(0);
 
   let timer: ReturnType<typeof setTimeout> | undefined;
   let titleDirty = false;
@@ -256,6 +257,14 @@ export function createPagesStore(client: Api = api) {
     if (moved.parentId) expand(moved.parentId);
   };
 
+  /// Re-reads the open page from the database (after a version restore).
+  const reload = async () => {
+    const id = selectedId();
+    if (!id) return;
+    await loadPage(id);
+    setReloadToken((token) => token + 1);
+  };
+
   const search = (query: string, limit = 20) => client.pagesSearch(query, limit);
 
   const onTitleInput = (value: string) => {
@@ -294,6 +303,7 @@ export function createPagesStore(client: Api = api) {
     saveState,
     error,
     showTrash,
+    reloadToken,
     // actions
     setShowTrash,
     expand,
@@ -310,6 +320,7 @@ export function createPagesStore(client: Api = api) {
     purgePage,
     movePage,
     search,
+    reload,
     onTitleInput,
     onDocChange,
     flush,

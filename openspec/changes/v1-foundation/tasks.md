@@ -168,21 +168,25 @@ clear, redacted error; nothing secret touches SQLite or logs.
 
 Goal: every destructive AI action has a safety net.
 
-- [ ] Implement `VersionRepository`: create snapshot, list, read, prune.
-- [ ] Create snapshots on: AI apply, manual save, restore, import, hourly
-      autosave while dirty.
-- [ ] Implement retention: 90 days for manual/AI/restore; 7 days hourly; daily
+- [x] Implement `VersionRepository`: create snapshot, list, read, prune.
+- [x] Create snapshots on: AI apply, manual save, restore, import, hourly
+      autosave while dirty. `ai_apply` is the one source not yet emitted: it is
+      wired in Phase 6, where Apply exists. The other four are covered by tests.
+- [x] Implement retention: 90 days for manual/AI/restore; 7 days hourly; daily
       for 90 days; cap 200 per page.
-- [ ] Build the History panel: list with timestamp, source badge, size,
+- [x] Build the History panel: list with timestamp, source badge, size,
       read-only preview, restore.
-- [ ] Implement restore: snapshot current, load version, save as new current.
-- [ ] Add a block-level added/removed summary between a version and current.
-- [ ] Verify crash recovery: kill the app mid-session, relaunch, confirm the
-      latest autosave is present.
-- [ ] Tests: trigger matrix, retention pruning, restore idempotence, rev
+- [x] Implement restore: snapshot current, load version, save as new current.
+- [x] Add a block-level added/removed summary between a version and current.
+- [x] Verify crash recovery: kill the app mid-session, relaunch, confirm the
+      latest autosave is present. Verified by killing the dev app after a save
+      and relaunching: the document and its autosave version survived (WAL).
+- [x] Tests: trigger matrix, retention pruning, restore idempotence, rev
       behavior.
 - [ ] Manual smoke: edit, save a version, change more, restore, undo the
-      restore, confirm both versions exist.
+      restore, confirm both versions exist. **Partly verified:** "Save version"
+      and the history list render in the running app; restore, its snapshot and
+      the rev bump are covered by Rust tests. The click-through needs a human.
 
 **Exit criteria:** no AI or restore action can lose the previous state.
 

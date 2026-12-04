@@ -1,6 +1,7 @@
 pub mod fractional;
 pub mod pages;
 pub mod settings;
+pub mod versions;
 
 use std::env;
 use std::fs;
@@ -93,6 +94,10 @@ impl Library {
             }
         };
 
+        // Retention runs at launch as well as after each snapshot. A failure
+        // here must not stop the app from opening.
+        let _ = versions::VersionRepository::new(&db).prune_all();
+
         Ok(Self {
             paths,
             db,
@@ -118,6 +123,10 @@ impl Library {
 
     pub fn settings(&self) -> settings::SettingsRepository<'_> {
         settings::SettingsRepository::new(&self.db)
+    }
+
+    pub fn versions(&self) -> versions::VersionRepository<'_> {
+        versions::VersionRepository::new(&self.db)
     }
 
     pub fn health(&self) -> Result<LibraryHealth> {

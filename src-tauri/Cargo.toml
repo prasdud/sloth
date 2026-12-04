@@ -31,4 +31,5 @@ tokio-util = "0.7.20"
 uuid = { version = "1.20.0", features = ["v7"] }
 
 [dev-dependencies]
+chrono = { version = "0.4", default-features = false, features = ["clock", "std"] }
 tempfile = "3"

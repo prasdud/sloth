@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::library::pages::{Page, SaveResult, SearchHit};
+use crate::library::versions::{BlockDiff, Version, VersionSummary};
 
 /// Typed IPC payloads. Every struct here crosses the Tauri boundary and must
 /// stay in sync with `src/lib/ipc.ts`. Fields are camelCase on the wire.
@@ -185,4 +186,66 @@ pub struct PromptDto {
 pub struct PromptsDto {
     pub review: PromptDto,
     pub refactor: PromptDto,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionSummaryDto {
+    pub id: String,
+    pub source: String,
+    pub created_at: String,
+    pub size_bytes: i64,
+}
+
+impl From<VersionSummary> for VersionSummaryDto {
+    fn from(summary: VersionSummary) -> Self {
+        Self {
+            id: summary.id,
+            source: summary.source,
+            created_at: summary.created_at,
+            size_bytes: summary.size_bytes,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct VersionDto {
+    pub id: String,
+    pub page_id: String,
+    pub doc_json: String,
+    pub markdown_cache: String,
+    pub source: String,
+    pub created_at: String,
+    pub size_bytes: i64,
+}
+
+impl From<Version> for VersionDto {
+    fn from(version: Version) -> Self {
+        Self {
+            id: version.id,
+            page_id: version.page_id,
+            doc_json: version.doc_json,
+            markdown_cache: version.markdown_cache,
+            source: version.source,
+            created_at: version.created_at,
+            size_bytes: version.size_bytes,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct BlockDiffDto {
+    pub added: i64,
+    pub removed: i64,
+}
+
+impl From<BlockDiff> for BlockDiffDto {
+    fn from(diff: BlockDiff) -> Self {
+        Self {
+            added: diff.added,
+            removed: diff.removed,
+        }
+    }
 }

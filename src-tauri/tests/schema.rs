@@ -19,7 +19,7 @@ fn fresh_library_applies_the_v1_schema() {
     let database = Database::open(&path).expect("open database");
 
     assert!(path.exists(), "database file should exist on disk");
-    assert_eq!(database.schema_version().expect("schema version"), 1);
+    assert_eq!(database.schema_version().expect("schema version"), 2);
     assert_eq!(
         database.journal_mode().expect("journal mode"),
         "wal",
@@ -52,7 +52,7 @@ fn fresh_library_applies_the_v1_schema() {
             row.get(0)
         })
         .expect("count migrations");
-    assert_eq!(applied, 1);
+    assert_eq!(applied, 2, "001_initial and 002_version_markdown");
 
     let applied_at: String = conn
         .query_row("SELECT applied_at FROM schema_migrations", [], |row| {
@@ -71,11 +71,11 @@ fn migrations_are_idempotent_across_reopens() {
     let path = dir.path().join("sloth-note.db");
 
     let first = Database::open(&path).expect("first open");
-    assert_eq!(first.schema_version().expect("version"), 1);
+    assert_eq!(first.schema_version().expect("version"), 2);
     drop(first);
 
     let second = Database::open(&path).expect("second open");
-    assert_eq!(second.schema_version().expect("version"), 1);
+    assert_eq!(second.schema_version().expect("version"), 2);
 
     let conn = Connection::open(&path).expect("reopen");
     let applied: i64 = conn
@@ -83,13 +83,13 @@ fn migrations_are_idempotent_across_reopens() {
             row.get(0)
         })
         .expect("count");
-    assert_eq!(applied, 1, "reopening must not re-run migration 001");
+    assert_eq!(applied, 2, "reopening must not re-run migrations");
 }
 
 #[test]
 fn in_memory_databases_are_usable_for_tests() {
     let database = Database::open_in_memory().expect("in-memory database");
-    assert_eq!(database.schema_version().expect("version"), 1);
+    assert_eq!(database.schema_version().expect("version"), 2);
 }
 
 #[test]

@@ -28,7 +28,7 @@ fn health_reports_a_ready_library() {
     let health = library.health().expect("health");
 
     assert!(health.ok);
-    assert_eq!(health.schema_version, 1);
+    assert_eq!(health.schema_version, 2);
     assert_eq!(health.journal_mode, "wal");
     assert!(health.message.is_none());
     assert_eq!(health.library_path, library_dir.display().to_string());
@@ -43,5 +43,5 @@ fn reopening_an_existing_library_keeps_its_schema_version() {
     drop(Library::open(&library_dir).expect("first open"));
     let library = Library::open(&library_dir).expect("second open");
 
-    assert_eq!(library.health().expect("health").schema_version, 1);
+    assert_eq!(library.health().expect("health").schema_version, 2);
 }
