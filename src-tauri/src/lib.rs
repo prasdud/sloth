@@ -1,6 +1,8 @@
 pub mod commands;
+pub mod config;
 pub mod db;
 pub mod error;
+pub mod export;
 pub mod ipc;
 pub mod library;
 pub mod prompts;
@@ -12,14 +14,18 @@ pub fn run() {
     let started = Instant::now();
 
     let app = tauri::Builder::default()
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             use tauri::Manager;
 
-            let state = state::AppState::from_environment();
-            if let Some(error) = state.init_error() {
-                eprintln!("sloth:library-init-error: {error}");
+            let config_dir = app
+                .path()
+                .app_config_dir()
+                .unwrap_or_else(|_| std::env::temp_dir().join("sloth-note"));
+            if let Err(error) = std::fs::create_dir_all(&config_dir) {
+                eprintln!("sloth:config-dir-error: {error}");
             }
-            app.manage(state);
+            app.manage(state::AppState::load(config_dir));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -38,7 +44,11 @@ pub fn run() {
             commands::pages::page_purge,
             commands::pages::pages_search,
             commands::pages::settings_get,
-            commands::pages::settings_set
+            commands::pages::settings_set,
+            commands::pages::page_import,
+            commands::library::library_state,
+            commands::library::library_open,
+            commands::library::library_export
         ])
         .build(tauri::generate_context!())
         .expect("failed to build Sloth Note");

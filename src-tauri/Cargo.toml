@@ -5,7 +5,7 @@ description = "Local-first writing app that lints and restructures your prose wi
 authors = ["Sloth Note contributors"]
 license = "MIT"
 edition = "2021"
-rust-version = "1.77"
+rust-version = "1.94"
 
 [lib]
 name = "sloth_note_lib"
@@ -20,6 +20,7 @@ rusqlite = { version = "0.37", features = ["bundled"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = [] }
+tauri-plugin-dialog = "2"
 thiserror = "2"
 uuid = { version = "1.20.0", features = ["v7"] }
 

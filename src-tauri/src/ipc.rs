@@ -128,3 +128,33 @@ pub struct MovePageRequest {
     pub relation: String,
     pub target_id: String,
 }
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPageRequest {
+    pub id: Option<String>,
+    pub parent_id: Option<String>,
+    pub title: String,
+    pub doc_json: String,
+    pub markdown: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImportPageResult {
+    pub page_id: String,
+    pub title: String,
+    /// True when the id from the file's frontmatter was free and kept.
+    pub used_imported_id: bool,
+}
+
+/// Everything the shell needs to decide between onboarding and the editor.
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LibraryStateDto {
+    pub active: Option<String>,
+    pub default_dir: Option<String>,
+    pub recent: Vec<String>,
+    pub health: Option<LibraryHealth>,
+    pub error: Option<String>,
+}

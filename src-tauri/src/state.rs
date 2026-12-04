@@ -1,72 +1,100 @@
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard};
 
+use crate::config::Config;
 use crate::error::{AppError, Result};
 use crate::library::{default_library_dir, Library};
 
-/// Application state managed by Tauri. The library is opened lazily so a
-/// library problem surfaces as a health error instead of preventing the window
-/// from appearing.
+/// Application state managed by Tauri. Libraries are opened on demand so a
+/// library problem surfaces in the UI instead of preventing the window from
+/// appearing.
 #[derive(Debug)]
 pub struct AppState {
-    library_dir: Option<PathBuf>,
-    init_error: Option<String>,
+    config_dir: PathBuf,
+    config: Mutex<Config>,
     library: Mutex<Option<Arc<Library>>>,
 }
 
 impl AppState {
-    pub fn new(library_dir: PathBuf) -> Self {
+    pub fn load(config_dir: PathBuf) -> Self {
+        let config = Config::load(&config_dir);
+        let library = config
+            .active_library
+            .as_ref()
+            .map(PathBuf::from)
+            .and_then(|dir| Library::open(dir).ok())
+            .map(Arc::new);
+
         Self {
-            library_dir: Some(library_dir),
-            init_error: None,
-            library: Mutex::new(None),
+            config_dir,
+            config: Mutex::new(config),
+            library: Mutex::new(library),
         }
     }
 
-    pub fn from_environment() -> Self {
-        match default_library_dir() {
-            Ok(dir) => Self::new(dir),
-            Err(error) => Self {
-                library_dir: None,
-                init_error: Some(error.to_string()),
-                library: Mutex::new(None),
-            },
+    /// Test/headless constructor: an already opened library and no config.
+    pub fn with_library(config_dir: PathBuf, library: Library) -> Self {
+        Self {
+            config_dir,
+            config: Mutex::new(Config::default()),
+            library: Mutex::new(Some(Arc::new(library))),
         }
     }
 
-    pub fn library_dir(&self) -> Option<&Path> {
-        self.library_dir.as_deref()
+    pub fn config_dir(&self) -> &Path {
+        &self.config_dir
     }
 
-    pub fn init_error(&self) -> Option<&str> {
-        self.init_error.as_deref()
+    pub fn default_dir(&self) -> Result<PathBuf> {
+        default_library_dir()
     }
 
-    pub fn library(&self) -> Result<Arc<Library>> {
-        let dir = self
-            .library_dir
-            .clone()
-            .ok_or_else(|| self.unresolved_error())?;
+    pub fn active_library_path(&self) -> Option<String> {
+        self.config_lock().active_library.clone()
+    }
 
-        let mut guard = self.lock();
-        if let Some(library) = guard.as_ref() {
-            return Ok(Arc::clone(library));
+    pub fn recent_libraries(&self) -> Vec<String> {
+        self.config_lock().recent_libraries.clone()
+    }
+
+    /// Opens a library, remembers it, and makes it the active one.
+    pub fn open_library(&self, dir: impl Into<PathBuf>) -> Result<Arc<Library>> {
+        let dir = dir.into();
+        let library = Arc::new(Library::open(&dir)?);
+
+        {
+            let mut config = self.config_lock();
+            config.note_library(&dir);
+            config.save(&self.config_dir)?;
         }
 
-        let library = Arc::new(Library::open(dir)?);
-        *guard = Some(Arc::clone(&library));
+        *self.library_lock() = Some(Arc::clone(&library));
         Ok(library)
     }
 
-    fn unresolved_error(&self) -> AppError {
-        AppError::Library(
-            self.init_error
-                .clone()
-                .unwrap_or_else(|| "library directory is not configured".to_string()),
-        )
+    pub fn library(&self) -> Result<Arc<Library>> {
+        if let Some(library) = self.library_lock().as_ref() {
+            return Ok(Arc::clone(library));
+        }
+
+        let active = self.active_library_path().ok_or_else(|| {
+            AppError::Library("no library is open yet; choose a folder to start".into())
+        })?;
+
+        self.open_library(PathBuf::from(active))
     }
 
-    fn lock(&self) -> MutexGuard<'_, Option<Arc<Library>>> {
+    pub fn config_snapshot(&self) -> Config {
+        self.config_lock().clone()
+    }
+
+    fn config_lock(&self) -> MutexGuard<'_, Config> {
+        self.config
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn library_lock(&self) -> MutexGuard<'_, Option<Arc<Library>>> {
         self.library
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())

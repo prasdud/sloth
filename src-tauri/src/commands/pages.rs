@@ -1,7 +1,10 @@
 use tauri::State;
 
 use crate::error::AppError;
-use crate::ipc::{MovePageRequest, PageDto, PageSummary, SaveResultDto, SearchHitDto};
+use crate::ipc::{
+    ImportPageRequest, ImportPageResult, MovePageRequest, PageDto, PageSummary, SaveResultDto,
+    SearchHitDto,
+};
 use crate::library::pages::{DeleteStrategy, MoveTarget};
 use crate::state::AppState;
 
@@ -123,4 +126,25 @@ pub fn settings_get(state: State<'_, AppState>, key: String) -> CommandResult<Op
 pub fn settings_set(state: State<'_, AppState>, key: String, value: String) -> CommandResult<()> {
     let library = state.library()?;
     library.settings().set(&key, &value)
+}
+
+#[tauri::command]
+pub fn page_import(
+    state: State<'_, AppState>,
+    request: ImportPageRequest,
+) -> CommandResult<ImportPageResult> {
+    let library = state.library()?;
+    let (page, used_imported_id) = library.pages().import(
+        request.id.as_deref(),
+        request.parent_id.as_deref(),
+        &request.title,
+        &request.doc_json,
+        &request.markdown,
+    )?;
+
+    Ok(ImportPageResult {
+        page_id: page.id,
+        title: page.title,
+        used_imported_id,
+    })
 }
