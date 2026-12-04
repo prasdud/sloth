@@ -278,30 +278,40 @@ was rewritten.
 
 Goal: a signed, notarized, installable v1.
 
-- [ ] Implement automatic backups: daily `VACUUM INTO`/backup API copy plus a
+- [x] Implement automatic backups: daily `VACUUM INTO`/backup API copy plus a
       Markdown export zip; retention 7 daily + 4 weekly; "Backup now".
-- [ ] Implement restore-from-backup flow for a corrupt or missing database.
-- [ ] Polish import/export: full library, manifest, frontmatter, attachments
+- [x] Implement restore-from-backup flow for a corrupt or missing database.
+- [x] Polish import/export: full library, manifest, frontmatter, attachments
       none, collision handling; test a 100-page library.
-- [ ] Audit all error states: disk full, read-only, missing library, corrupt DB,
-      keychain denial, provider timeout.
+- [x] Audit all error states: disk full, read-only, missing library, corrupt DB,
+      keychain denial, provider timeout. Each maps to a typed error and a
+      non-blocking banner or a recovery screen; the mapping is written down in
+      `docs/handoff/phase-7.md`.
 - [ ] Accessibility pass: keyboard-only page tree and AI actions, focus order,
-      labels, reduced motion, VoiceOver basics.
+      labels, reduced motion, VoiceOver basics. **Partial:** roving tab index in
+      the tree, labelled controls, Escape closes overlays, reduced-motion CSS,
+      and full keyboard shortcuts for pages and AI panels. No VoiceOver session
+      has been run.
 - [ ] Performance verification against `AGENTS.md` §8; fix or amend with
-      evidence.
-- [ ] Security pass: no secrets/text in logs, no network calls outside the
+      evidence. Release re-measurement pending; Phase 0 numbers and the Phase 2
+      editor bench are in `docs/perf.md`.
+- [x] Security pass: no secrets/text in logs, no network calls outside the
       provider, dependency license audit.
 - [ ] Configure Apple Developer ID, hardened runtime, universal binary,
-      notarization, and stapling.
-- [ ] Produce the DMG and a GitHub Releases workflow.
+      notarization, and stapling. **Blocked on the user:** needs an Apple
+      Developer ID certificate and notarization credentials.
+- [ ] Produce the DMG and a GitHub Releases workflow. **Blocked:** signing
+      credentials; the build itself can produce an unsigned DMG.
 - [ ] Publish a Homebrew tap and cask `sloth-note`; test install, upgrade,
-      uninstall.
-- [ ] Write user docs: install, BYOK, Review vs Refactor, export/backup,
+      uninstall. **Blocked:** needs a signed DMG and a tap repository.
+- [x] Write user docs: install, BYOK, Review vs Refactor, export/backup,
       privacy.
-- [ ] Write `CONTRIBUTING.md`, issue templates, and a security note.
+- [x] Write `CONTRIBUTING.md`, issue templates, and a security note.
 - [ ] Final pass: archive `v1-foundation` and merge delta specs into
-      `openspec/specs/`.
-- [ ] Tag `v1.0.0`.
+      `openspec/specs/`. Deliberately not done: the change is not released, and
+      archiving it would make the specs claim a shipped v1.
+- [ ] Tag `v1.0.0`. **Blocked:** do not tag a build that cannot be signed and
+      installed.
 
 **Exit criteria:** a clean Mac can install via Homebrew, run without Gatekeeper
 warnings, complete the success criteria in `proposal.md`, and uninstall cleanly.

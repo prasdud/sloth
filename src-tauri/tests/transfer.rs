@@ -226,3 +226,51 @@ fn exporting_a_missing_page_fails() {
     let destination = tempfile::tempdir().expect("dest");
     assert!(export_page(&fixture.library, destination.path(), "missing").is_err());
 }
+
+#[test]
+fn exports_and_reimports_a_hundred_page_library() {
+    let source = Fixture::new();
+    let pages = source.library.pages();
+
+    let root = pages.create(None, "Root").expect("root");
+    let mut child_ids = Vec::new();
+    for index in 0..99 {
+        let parent = if index % 10 == 0 {
+            Some(root.id.as_str())
+        } else {
+            None
+        };
+        let page = pages
+            .create(parent, &format!("Page {index}"))
+            .expect("page");
+        child_ids.push(page.id);
+    }
+
+    let destination = tempfile::tempdir().expect("dest");
+    let summary = export_library(&source.library, destination.path()).expect("export");
+    assert_eq!(summary.pages, 100);
+
+    let manifest: ExportManifest = serde_json::from_str(
+        &fs::read_to_string(destination.path().join("manifest.json")).expect("manifest"),
+    )
+    .expect("parse");
+    assert_eq!(manifest.pages.len(), 100);
+    let unique_paths: std::collections::HashSet<&String> =
+        manifest.pages.iter().map(|page| &page.path).collect();
+    assert_eq!(
+        unique_paths.len(),
+        100,
+        "no two pages may share a file path"
+    );
+
+    let target = Fixture::new();
+    let target_pages = target.library.pages();
+    for entry in &manifest.pages {
+        let body = body_of(&destination.path().join(&entry.path));
+        target_pages
+            .import(Some(&entry.id), None, &entry.title, EMPTY_DOC, &body)
+            .expect("import");
+    }
+
+    assert_eq!(target_pages.children(None).expect("roots").len(), 100);
+}

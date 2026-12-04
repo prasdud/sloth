@@ -4,6 +4,8 @@ import {
   createResource,
   createSignal,
   For,
+  onCleanup,
+  onMount,
   Show,
   type JSX,
 } from "solid-js";
@@ -35,6 +37,14 @@ export function Settings(props: {
   onClose: () => void;
 }) {
   const [tab, setTab] = createSignal<Tab>("general");
+
+  onMount(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") props.onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    onCleanup(() => window.removeEventListener("keydown", onKey));
+  });
 
   return (
     <div

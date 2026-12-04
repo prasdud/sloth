@@ -15,9 +15,11 @@ accounts and no telemetry.
 
 ## Status
 
-Early. Phase 0 (foundation) is in place: the Tauri shell, the SQLite library
-with its schema, the typed IPC boundary, and CI. Pages and the editor arrive in
-the next phases; see `openspec/changes/v1-foundation/tasks.md`.
+Pre-release. The v1 foundation is built: library and page tree, Tiptap editor
+with persistent block IDs, DeepSeek BYOK provider, version history, Review,
+Refactor with a cut pile, and backups. Signing/notarization and the Homebrew cask
+are the remaining release steps; see `openspec/changes/v1-foundation/tasks.md`
+and `docs/handoff/README.md`.
 
 ## Requirements
 
@@ -48,6 +50,22 @@ pnpm lint
 pnpm test
 cd src-tauri && cargo fmt --check && cargo clippy -- -D warnings && cargo test
 ```
+
+## Privacy
+
+No accounts, no telemetry, no analytics, no crash reporting. The only network
+traffic is to the provider you configure. Your API key lives in the macOS
+Keychain; your notes live in a folder you own. See `SECURITY.md`.
+
+## Documentation
+
+- `docs/user-guide.md` — install, BYOK, Review vs Refactor, history, backups.
+- `AGENTS.md` — the engineering contract and scope.
+- `SECURITY.md` — threat model and dependency licence audit.
+
+## Contributing
+
+See `CONTRIBUTING.md`.
 
 ## Licence
 

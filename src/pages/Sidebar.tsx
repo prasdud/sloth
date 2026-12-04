@@ -369,7 +369,7 @@ function TreeRow(props: TreeRowProps) {
       role="treeitem"
       aria-selected={props.selected}
       aria-expanded={props.hasChildren ? props.expanded : undefined}
-      tabIndex={0}
+      tabIndex={props.selected ? 0 : -1}
       onClick={props.onSelect}
       onKeyDown={(event) => {
         if (event.key === "Enter" || event.key === " ") {

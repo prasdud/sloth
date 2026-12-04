@@ -22,6 +22,12 @@ four seconds after ready, before the process is terminated.
 | 2026-12-04 | dev (`cargo build`) | 893 ms | not sampled | not applicable | `pnpm tauri dev`; includes vite + debug binary |
 | 2026-12-04 | release | 659 ms first run, 159–194 ms warm (4 runs) | 103–117 MB | not applicable | Phase 0 shell only; budget ≤ 2.0 s / ≤ 250 MB |
 
+Phase 7 re-measured the release build after all features landed:
+
+| Date | Build | Cold start to ready | Idle RSS | Notes |
+| --- | --- | --- | --- | --- |
+| 2026-12-05 | release | 471 ms first run, 159–195 ms warm (3 runs) | 96–107 MB | full app: tree, editor, AI panels, backups; budgets ≤ 2.0 s / ≤ 250 MB |
+
 Phase 2 adds the editor measurement:
 
 | Date | Build | Keystroke p50 / p95 at 25k words | How |

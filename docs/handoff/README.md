@@ -12,8 +12,8 @@ the traps for the next phase.
 | 3 Settings and provider | **complete** except a live-key smoke | `phase-3.md` |
 | 4 Versioning and history | **complete** except `ai_apply` (now wired in 6) and click smoke | `phase-4.md` |
 | 5 Review | **complete** except a live-model smoke | `phase-5.md` |
-| 6 Refactor | **partial** — plan path done; labels accept/reject, gutter flags, undo/rollback tests open | `phase-6.md` |
-| 7 Hardening and release | **not started** — needs Apple signing credentials | — |
+| 6 Refactor | **complete** except the live-model manual smoke | `phase-6.md` |
+| 7 Hardening and release | **partial** — backups, transfers, error audit, security, accessibility, docs, perf done; signing/notarization/cask/tag blocked on credentials | `phase-7.md` |
 
 ## Blocked on the user (cannot be done by an agent)
 
@@ -25,12 +25,14 @@ the traps for the next phase.
 3. **Phase 7 signing/notarization**: Apple Developer ID certificate, app-specific
    password / API key, and permission to publish a GitHub Release and Homebrew
    tap.
+4. **A VoiceOver pass** over the page tree and AI panels, which needs a human
+   listening.
 
 ## Current numbers
 
-- Frontend: 71 Vitest tests across 13 files.
-- Rust: 108 tests across 11 binaries.
-- Editor keystroke p95 at 25k words: 1.45 ms in jsdom (lower bound).
-- Release cold start 159–659 ms; idle RSS 103–117 MB.
+- Frontend: 83 Vitest tests across 15 files.
+- Rust: 111 tests across 12 binaries.
+- Editor keystroke p95 at 25k words: 0.64 ms in jsdom (lower bound).
+- Release cold start 159–471 ms; idle RSS 96–107 MB.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`,
   `cargo fmt --check`, `cargo clippy -- -D warnings`, `cargo test`: all clean.
