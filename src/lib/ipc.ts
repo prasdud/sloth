@@ -150,6 +150,13 @@ export const api = {
   versionDiff: (pageId: string, versionId: string): Promise<BlockDiff> =>
     invoke("version_diff", { pageId, versionId }),
 
+  backupNow: (): Promise<BackupFile[]> => invoke("backup_now"),
+  backupEnsure: (): Promise<BackupFile[] | null> => invoke("backup_ensure"),
+  backupList: (): Promise<BackupFile[]> => invoke("backup_list"),
+  backupLatest: (): Promise<BackupFile | null> => invoke("backup_latest"),
+  backupRestore: (path: string): Promise<RestoreResult> =>
+    invoke("backup_restore", { path }),
+
   cutsCreate: (
     pageId: string,
     blocks: string[],
@@ -208,6 +215,19 @@ export interface NewComment {
   quote?: string;
   prefix?: string;
   suffix?: string;
+}
+
+export interface BackupFile {
+  name: string;
+  path: string;
+  kind: "database" | "export";
+  date: string;
+  sizeBytes: number;
+}
+
+export interface RestoreResult {
+  safetyPath: string;
+  library: string;
 }
 
 export interface CutBlock {

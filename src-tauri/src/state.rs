@@ -127,6 +127,11 @@ impl AppState {
         self.open_library(PathBuf::from(active))
     }
 
+    /// Drops the open handle so a backup restore can replace the file.
+    pub fn close_library(&self) {
+        *self.library_lock() = None;
+    }
+
     pub fn config_snapshot(&self) -> Config {
         self.config_lock().clone()
     }

@@ -9,7 +9,14 @@ import {
 } from "solid-js";
 
 import { toDomainError } from "../lib/errors";
-import { ai, api, type AiEvent, type LibraryHealth, type Prompts } from "../lib/ipc";
+import {
+  ai,
+  api,
+  type AiEvent,
+  type BackupFile,
+  type LibraryHealth,
+  type Prompts,
+} from "../lib/ipc";
 import { Button } from "../ui/Button";
 
 type Tab = "general" | "ai" | "prompts" | "data" | "about";
@@ -460,6 +467,41 @@ function PromptsTab() {
 
 function DataTab(props: { health: LibraryHealth }) {
   const [message, setMessage] = createSignal<string | null>(null);
+  const [backups, { refetch }] = createResource<BackupFile[]>(() => api.backupList());
+  const [busy, setBusy] = createSignal(false);
+
+  const backupNow = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      await api.backupNow();
+      await refetch();
+      setMessage("Backup written to backups/.");
+    } catch (caught) {
+      setMessage(`Backup failed: ${toDomainError(caught).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const restore = async (backup: BackupFile) => {
+    const confirmed = window.confirm(
+      `Replace the current library with ${backup.name}? A safety copy of the current database is kept first.`,
+    );
+    if (!confirmed) return;
+
+    setBusy(true);
+    setMessage(null);
+    try {
+      const result = await api.backupRestore(backup.path);
+      setMessage(`Restored. Safety copy: ${result.safetyPath}`);
+      window.location.reload();
+    } catch (caught) {
+      setMessage(`Restore failed: ${toDomainError(caught).message}`);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const exportLibrary = async () => {
     const destination = await open({ directory: true, multiple: false });
@@ -482,14 +524,62 @@ function DataTab(props: { health: LibraryHealth }) {
           v{props.health.schemaVersion} · {props.health.journalMode}
         </p>
       </Field>
-      <Button variant="solid" onClick={() => void exportLibrary()}>
-        Export library as Markdown…
-      </Button>
+      <div class="flex gap-2">
+        <Button variant="solid" onClick={() => void exportLibrary()}>
+          Export library as Markdown…
+        </Button>
+        <Button disabled={busy()} onClick={() => void backupNow()}>
+          Backup now
+        </Button>
+      </div>
+
       <Show when={message()}>
         {(text) => <p class="mt-3 text-[11px] text-ink-muted">{text()}</p>}
       </Show>
+
+      <div class="mt-4 border-t border-line pt-3">
+        <p class="text-[11px] font-medium text-ink-muted">Backups</p>
+        <p class="mt-0.5 text-[10px] text-ink-muted">
+          Daily database copies and Markdown archives. Seven daily and four weekly are
+          kept; a running app backs up in the background on launch.
+        </p>
+
+        <Show
+          when={(backups() ?? []).length > 0}
+          fallback={<p class="mt-2 text-[10px] text-ink-muted">No backups yet.</p>}
+        >
+          <div class="mt-2 max-h-40 overflow-y-auto">
+            <For each={backups()}>
+              {(backup) => (
+                <div class="flex items-center gap-2 border-b border-line/50 py-1 text-[11px]">
+                  <span class="w-14 shrink-0 text-ink-muted">
+                    {backup.kind === "database" ? "Database" : "Export"}
+                  </span>
+                  <span class="min-w-0 flex-1 truncate font-mono text-[10px]">
+                    {backup.date}
+                  </span>
+                  <span class="shrink-0 text-[10px] text-ink-muted">
+                    {Math.max(1, Math.round(backup.sizeBytes / 1024))} KB
+                  </span>
+                  <Show when={backup.kind === "database"}>
+                    <button
+                      class="shrink-0 rounded px-1 text-[10px] text-accent hover:underline"
+                      disabled={busy()}
+                      onClick={() => void restore(backup)}
+                    >
+                      Restore
+                    </button>
+                  </Show>
+                </div>
+              )}
+            </For>
+          </div>
+        </Show>
+      </div>
+
       <p class="mt-3 text-[10px] text-ink-muted">
-        Export is one-way. Automatic backups arrive in the release phase.
+        Export is one-way. Restoring a backup never deletes the current database: a
+        pre-restore copy is kept in backups/.
       </p>
     </div>
   );

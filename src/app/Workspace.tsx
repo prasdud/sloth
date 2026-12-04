@@ -32,6 +32,12 @@ export function Workspace(props: { health: LibraryHealth }) {
       } catch {
         // Cosmetic only.
       }
+      // Make today's backup after the workspace is interactive, not during
+      // launch: the window is already usable by the time this runs.
+      void api.backupEnsure().catch(() => {
+        // Backups are protective, never blocking.
+      });
+
       await store.loadExpanded();
       await store.refresh();
       await store.refreshTrash();

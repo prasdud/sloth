@@ -118,6 +118,13 @@ impl Database {
         }
     }
 
+    /// SQLite's online backup API: safe while the app is writing.
+    pub fn backup_to(&self, destination: &Path) -> Result<()> {
+        let conn = self.lock();
+        conn.backup("main", destination, None)
+            .map_err(|error| AppError::Database(error.to_string()))
+    }
+
     pub fn with_conn<T>(&self, action: impl FnOnce(&Connection) -> Result<T>) -> Result<T> {
         let conn = self.lock();
         action(&conn)

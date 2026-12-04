@@ -1,4 +1,5 @@
 pub mod ai;
+pub mod backup;
 pub mod commands;
 pub mod config;
 pub mod db;
@@ -74,6 +75,11 @@ pub fn run() {
             commands::review::annotations_replace,
             commands::review::annotation_set_status,
             commands::review::flags_replace,
+            commands::backup::backup_now,
+            commands::backup::backup_ensure,
+            commands::backup::backup_list,
+            commands::backup::backup_latest,
+            commands::backup::backup_restore,
             commands::refactor::cuts_create,
             commands::refactor::cuts_list,
             commands::refactor::cut_restore,
