@@ -22,6 +22,7 @@ import {
   type Prompts,
 } from "../lib/ipc";
 import { Button } from "../ui/Button";
+import { baseUrlError, promptError } from "./validation";
 
 type Tab = "general" | "ai" | "prompts" | "data" | "about";
 
@@ -196,6 +197,7 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
   const [message, setMessage] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const urlError = () => baseUrlError(baseUrl());
 
   const providerKnown = () => {
     const current = settings();
@@ -351,8 +353,16 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
             class="w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-[11px] outline-none focus:border-accent"
             value={baseUrl()}
             aria-label="Base URL"
+            aria-invalid={urlError() !== null}
             onInput={(event) => setBaseUrl(event.currentTarget.value)}
           />
+          <Show when={settings() !== undefined ? urlError() : null}>
+            {(text) => (
+              <span class="mt-1 block text-[10px] text-danger" role="alert">
+                {text()}
+              </span>
+            )}
+          </Show>
         </div>
         <div>
           <span class="mb-1 block text-[11px] font-medium text-ink-muted">Model</span>
@@ -365,7 +375,10 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
         </div>
       </div>
 
-      <Button disabled={busy()} onClick={() => void saveSettings()}>
+      <Button
+        disabled={busy() || urlError() !== null}
+        onClick={() => void saveSettings()}
+      >
         Save provider settings
       </Button>
 
@@ -507,6 +520,8 @@ function PromptsTab() {
     return kind() === "review" ? loaded.review : loaded.refactor;
   };
 
+  const validation = () => (prompts() ? promptError(draft()) : null);
+
   return (
     <div>
       <div class="mb-2 flex items-center gap-1">
@@ -541,8 +556,20 @@ function PromptsTab() {
         onInput={(event) => setDraft(event.currentTarget.value)}
       />
 
+      <Show when={validation()}>
+        {(text) => (
+          <p class="mt-2 text-[11px] text-danger" role="alert">
+            {text()}
+          </p>
+        )}
+      </Show>
+
       <div class="mt-2 flex items-center gap-2">
-        <Button variant="solid" onClick={() => void save()}>
+        <Button
+          variant="solid"
+          disabled={prompts() === null || validation() !== null}
+          onClick={() => void save()}
+        >
           Save prompt
         </Button>
         <Button onClick={() => void reset()}>Reset to default</Button>
