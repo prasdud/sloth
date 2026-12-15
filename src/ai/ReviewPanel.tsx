@@ -2,6 +2,7 @@ import { createResource, createSignal, For, Show } from "solid-js";
 
 import {
   buildReviewPayload,
+  noSuggestionsNote,
   orphanedComments,
   parseJsonlLines,
   validateReview,
@@ -107,6 +108,7 @@ export function ReviewPanel(props: {
   const [skipped, setSkipped] = createSignal(0);
   const [note, setNote] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
+  const [failed, setFailed] = createSignal(false);
 
   const blocks = () => buildReviewPayload(props.pageTitle, props.docJson);
   const runReason = () =>
@@ -135,6 +137,7 @@ export function ReviewPanel(props: {
   const run = async () => {
     setError(null);
     setNote(null);
+    setFailed(false);
     const built = blocks();
 
     if (built.tooLong) {
@@ -187,12 +190,23 @@ export function ReviewPanel(props: {
               );
             }
           } else if (event.type === "failed") {
-            failure = event.message;
+            if (failure === null) {
+              failure = toDomainError({
+                code: event.code,
+                message: event.message,
+              }).message;
+            }
           } else if (event.type === "cancelled") {
             cancelled = true;
           }
         },
       );
+
+      if (failure !== null) {
+        setError(failure);
+        setFailed(true);
+        return;
+      }
 
       const tail = parseJsonlLines(`${buffer}\n`);
       objects = objects.concat(tail.objects);
@@ -213,6 +227,11 @@ export function ReviewPanel(props: {
       }
 
       setSkipped(totalSkipped);
+
+      if (comments.length === 0) {
+        setNote(noSuggestionsNote(totalSkipped));
+        return;
+      }
 
       const saved = await api.annotationsReplace(props.pageId, comments);
       refreshHighlights(saved);
@@ -235,13 +254,13 @@ export function ReviewPanel(props: {
         );
       }
 
-      if (failure && !cancelled) setError(failure);
       await refetch();
     } catch (caught) {
       if (cancelled) {
         setNote("Cancelled. No comments were added.");
       } else {
         setError(toDomainError(caught).message);
+        setFailed(true);
       }
     } finally {
       setStreamed([]);
@@ -323,9 +342,18 @@ export function ReviewPanel(props: {
       </Show>
       <Show when={error()}>
         {(message) => (
-          <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
-            {message()}
-          </p>
+          <div class="flex items-start justify-between gap-2 border-b border-line px-3 py-1.5">
+            <p class="min-w-0 break-words text-[10px] text-danger">{message()}</p>
+            <Show when={failed()}>
+              <Button
+                variant="ghost"
+                disabled={running() || runReason() !== null}
+                onClick={() => void reRun()}
+              >
+                Retry
+              </Button>
+            </Show>
+          </div>
         )}
       </Show>
 

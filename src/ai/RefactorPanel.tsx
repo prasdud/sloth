@@ -61,6 +61,7 @@ export function RefactorPanel(props: {
 
   const [plan, setPlan] = createSignal<RefactorPlan | null>(null);
   const [errors, setErrors] = createSignal<string[]>([]);
+  const [failed, setFailed] = createSignal(false);
   const [running, setRunning] = createSignal(false);
   const [received, setReceived] = createSignal(0);
   const [note, setNote] = createSignal<string | null>(null);
@@ -78,7 +79,7 @@ export function RefactorPanel(props: {
       wordCount: countWords(blocks()),
       activeAiRun: activeAiRun(),
     }).refactor;
-  const incomplete = () => plan() === null && isIncompletePlan(errors());
+  const incomplete = () => !failed() && plan() === null && isIncompletePlan(errors());
   const labels = () => provisionalLabels(props.docJson);
   const flags = () =>
     (annotations() ?? []).filter(
@@ -105,6 +106,7 @@ export function RefactorPanel(props: {
   const run = async () => {
     setNote(null);
     setErrors([]);
+    setFailed(false);
     setPlan(null);
 
     const built = buildRefactorPayload(props.pageTitle, props.docJson);
@@ -136,6 +138,7 @@ export function RefactorPanel(props: {
     let buffer = "";
     let objects: unknown[] = [];
     let rejected: Array<{ line: string; reason: string }> = [];
+    const failures: string[] = [];
     let cancelled = false;
 
     try {
@@ -150,12 +153,22 @@ export function RefactorPanel(props: {
             rejected = rejected.concat(parsed.rejected);
             buffer = parsed.rest;
           } else if (event.type === "failed") {
-            setErrors((current) => [...current, event.message]);
+            const message = toDomainError({
+              code: event.code,
+              message: event.message,
+            }).message;
+            if (!failures.includes(message)) failures.push(message);
           } else if (event.type === "cancelled") {
             cancelled = true;
           }
         },
       );
+
+      if (failures.length > 0) {
+        setErrors(failures);
+        setFailed(true);
+        return;
+      }
 
       if (cancelled) {
         setNote("Cancelled. Nothing changed.");
@@ -179,6 +192,7 @@ export function RefactorPanel(props: {
         setNote("Cancelled. Nothing changed.");
       } else {
         setErrors([toDomainError(caught).message]);
+        setFailed(true);
       }
     } finally {
       endAiRun();
@@ -301,13 +315,26 @@ export function RefactorPanel(props: {
       <Show
         when={incomplete()}
         fallback={
-          <For each={errors()}>
-            {(message) => (
-              <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
-                {message}
-              </p>
-            )}
-          </For>
+          <Show when={errors().length > 0 || failed()}>
+            <div class="flex items-start justify-between gap-2 border-b border-line px-3 py-1.5">
+              <div class="min-w-0 space-y-1">
+                <For each={errors()}>
+                  {(message) => (
+                    <p class="break-words text-[10px] text-danger">{message}</p>
+                  )}
+                </For>
+              </div>
+              <Show when={failed()}>
+                <Button
+                  variant="ghost"
+                  disabled={running() || runReason() !== null}
+                  onClick={() => void run()}
+                >
+                  Retry
+                </Button>
+              </Show>
+            </div>
+          </Show>
         }
       >
         <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
