@@ -88,6 +88,7 @@ export function ReviewPanel(props: {
   pageTitle: string;
   docJson: string;
   keyRevision: number;
+  inline?: boolean;
   onClose: () => void;
   onHighlights: (blockIds: string[]) => void;
 }) {
@@ -294,7 +295,11 @@ export function ReviewPanel(props: {
 
   return (
     <aside
-      class="flex w-80 shrink-0 flex-col border-l border-line bg-surface/60"
+      class={
+        props.inline
+          ? "flex max-h-[45vh] w-full shrink-0 flex-col border-b border-line bg-surface/60"
+          : "flex w-80 shrink-0 flex-col border-l border-line bg-surface/60"
+      }
       aria-label="Review comments"
     >
       <div class="flex items-center justify-between border-b border-line px-3 py-2">
