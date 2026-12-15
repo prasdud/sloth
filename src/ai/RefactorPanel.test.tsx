@@ -1,0 +1,283 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { render } from "solid-js/web";
+
+import type { AiEvent, ChatRequest, Prompts } from "../lib/ipc";
+import { RefactorPanel } from "./RefactorPanel";
+
+const mocks = vi.hoisted(() => ({
+  api: {
+    cutsList: vi.fn(),
+    annotationsList: vi.fn(),
+    annotationsReplace: vi.fn(),
+    settingsGet: vi.fn(),
+    settingsSet: vi.fn(),
+    versionCreate: vi.fn(),
+    cutsCreate: vi.fn(),
+    flagsReplace: vi.fn(),
+    cutRestore: vi.fn(),
+    cutsExport: vi.fn(),
+  },
+  ai: {
+    stream: vi.fn(),
+    cancel: vi.fn(),
+    prompts: vi.fn(),
+    keyStatus: vi.fn(),
+    settings: vi.fn(),
+  },
+}));
+
+vi.mock("../lib/ipc", () => ({ api: mocks.api, ai: mocks.ai }));
+
+const PAGE_ID = "page-1";
+const ids = {
+  a: "0193a5c2-0000-7000-8000-00000000000a",
+  b: "0193a5c2-0000-7000-8000-00000000000b",
+};
+
+function doc(): string {
+  return JSON.stringify({
+    type: "doc",
+    content: [
+      {
+        type: "paragraph",
+        attrs: { blockId: ids.a },
+        content: [{ type: "text", text: "first paragraph" }],
+      },
+      {
+        type: "paragraph",
+        attrs: { blockId: ids.b },
+        content: [{ type: "text", text: "second paragraph" }],
+      },
+    ],
+  });
+}
+
+function line(value: string): AiEvent {
+  return { type: "line", line: value };
+}
+
+function findButton(root: ParentNode, label: string): HTMLButtonElement | undefined {
+  return Array.from(root.querySelectorAll("button")).find(
+    (candidate) => candidate.textContent?.trim() === label,
+  );
+}
+
+function mountRefactor() {
+  const onClose = vi.fn();
+  const onApply = vi.fn(async () => true);
+  const onInsertBlock = vi.fn();
+  const onFlagBlocks = vi.fn();
+  const onScrollToBlock = vi.fn();
+  const labelActions = {
+    accept: vi.fn(),
+    reject: vi.fn(),
+    edit: vi.fn(),
+  };
+  const root = document.createElement("div");
+  document.body.append(root);
+  const dispose = render(
+    () => (
+      <RefactorPanel
+        pageId={PAGE_ID}
+        pageTitle="Draft"
+        docJson={doc()}
+        keyRevision={1}
+        onClose={onClose}
+        onApply={onApply}
+        onInsertBlock={onInsertBlock}
+        onFlagBlocks={onFlagBlocks}
+        onScrollToBlock={onScrollToBlock}
+        labelActions={labelActions}
+      />
+    ),
+    root,
+  );
+  return {
+    root,
+    dispose: () => {
+      dispose();
+      root.remove();
+    },
+  };
+}
+
+async function clickRun(root: ParentNode) {
+  const button = await vi.waitFor(() => {
+    const candidate = findButton(root, "Run Refactor");
+    expect(candidate).toBeTruthy();
+    expect(candidate?.disabled).toBe(false);
+    return candidate!;
+  });
+  button.click();
+}
+
+const outline = {
+  type: "outline",
+  items: [
+    { kind: "label", text: "Opening", level: 2 },
+    { kind: "block", blockId: ids.a },
+    { kind: "block", blockId: ids.b },
+  ],
+};
+const cuts = { type: "cuts", blockIds: [] };
+const flag = {
+  type: "flag",
+  blockId: ids.b,
+  role: "tangent",
+  reason: "Wanders off topic.",
+};
+
+describe("RefactorPanel run workflow", () => {
+  let dispose: (() => void) | undefined;
+
+  beforeEach(() => {
+    mocks.api.cutsList.mockReset().mockResolvedValue([]);
+    mocks.api.annotationsList.mockReset().mockResolvedValue([]);
+    mocks.api.annotationsReplace.mockReset();
+    mocks.api.settingsGet.mockReset().mockResolvedValue("true");
+    mocks.api.settingsSet.mockReset().mockResolvedValue(undefined);
+    mocks.api.versionCreate.mockReset().mockResolvedValue({});
+    mocks.api.cutsCreate.mockReset().mockResolvedValue([]);
+    mocks.api.flagsReplace.mockReset().mockResolvedValue([]);
+    mocks.api.cutRestore.mockReset();
+    mocks.api.cutsExport.mockReset();
+    mocks.ai.stream.mockReset();
+    mocks.ai.cancel.mockReset().mockResolvedValue(undefined);
+    const prompts: Prompts = {
+      review: { text: "Review prompt", isDefault: true },
+      refactor: { text: "Refactor prompt", isDefault: true },
+    };
+    mocks.ai.prompts.mockReset().mockResolvedValue(prompts);
+    mocks.ai.keyStatus.mockReset().mockResolvedValue({ configured: true });
+    mocks.ai.settings.mockReset().mockResolvedValue({
+      provider: "deepseek",
+      baseUrl: "https://api.deepseek.com",
+      model: "deepseek-chat",
+      keyConfigured: true,
+    });
+  });
+
+  afterEach(() => {
+    dispose?.();
+    dispose = undefined;
+    document.body.innerHTML = "";
+  });
+
+  it("shows a valid streamed plan preview without applying it", async () => {
+    mocks.ai.stream.mockImplementationOnce(
+      async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
+        onEvent({ type: "started" });
+        onEvent(line(JSON.stringify(flag)));
+        onEvent(line(JSON.stringify(outline)));
+        onEvent(line(JSON.stringify(cuts)));
+        onEvent({ type: "finished" });
+      },
+    );
+
+    const view = mountRefactor();
+    dispose = view.dispose;
+    await clickRun(view.root);
+
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("Plan ready: 2 blocks kept, 0 cut.");
+    });
+
+    expect(view.root.textContent).toContain("Proposed outline");
+    expect(view.root.textContent).toContain("Opening");
+    expect(view.root.textContent).toContain("AI label");
+    expect(view.root.textContent).toContain("Flags (1)");
+    expect(findButton(view.root, "Apply plan")).toBeTruthy();
+    expect(mocks.api.cutsCreate).not.toHaveBeenCalled();
+    expect(mocks.api.flagsReplace).not.toHaveBeenCalled();
+  });
+
+  it("shows the incomplete-plan summary and no plan for truncated output", async () => {
+    const truncatedCuts = `{"type":"cuts","blockIds":["${ids.b}"`;
+    mocks.ai.stream.mockImplementationOnce(
+      async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
+        onEvent({ type: "started" });
+        onEvent(line(JSON.stringify(flag)));
+        onEvent(
+          line(
+            JSON.stringify({
+              type: "outline",
+              items: [{ kind: "block", blockId: ids.a }],
+            }),
+          ),
+        );
+        onEvent(line(truncatedCuts));
+        onEvent({ type: "finished" });
+      },
+    );
+
+    const view = mountRefactor();
+    dispose = view.dispose;
+    await clickRun(view.root);
+
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain(
+        "The model returned an incomplete plan. Run Refactor again.",
+      );
+    });
+
+    expect(view.root.textContent).not.toContain("Proposed outline");
+    expect(findButton(view.root, "Apply plan")).toBeUndefined();
+    expect(view.root.textContent).not.toContain("Plan ready");
+    expect(view.root.textContent).toContain("no cuts line");
+    expect(view.root.textContent).toContain("not valid JSON");
+  });
+
+  it("discards a partial plan when cancelled", async () => {
+    mocks.ai.stream.mockImplementationOnce(
+      async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
+        onEvent({ type: "started" });
+        onEvent(line(JSON.stringify(flag)));
+        onEvent(line(JSON.stringify(outline)));
+        onEvent({ type: "cancelled" });
+      },
+    );
+
+    const view = mountRefactor();
+    dispose = view.dispose;
+    await clickRun(view.root);
+
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("Cancelled. Nothing changed.");
+    });
+
+    expect(view.root.textContent).not.toContain("Proposed outline");
+    expect(findButton(view.root, "Apply plan")).toBeUndefined();
+    expect(view.root.textContent).not.toContain("Plan ready");
+    expect(mocks.api.cutsCreate).not.toHaveBeenCalled();
+    expect(mocks.api.flagsReplace).not.toHaveBeenCalled();
+  });
+
+  it("shows the stream error and Retry when the provider fails", async () => {
+    mocks.ai.stream.mockImplementationOnce(
+      async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
+        onEvent({ type: "started" });
+        onEvent(line(JSON.stringify(outline)));
+        onEvent({
+          type: "failed",
+          code: "provider",
+          message: "The provider timed out.",
+        });
+      },
+    );
+
+    const view = mountRefactor();
+    dispose = view.dispose;
+    await clickRun(view.root);
+
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("The provider timed out.");
+    });
+
+    const retry = findButton(view.root, "Retry");
+    expect(retry).toBeTruthy();
+    expect(retry?.disabled).toBe(false);
+    expect(view.root.textContent).not.toContain("The model returned an incomplete plan.");
+    expect(view.root.textContent).not.toContain("Proposed outline");
+    expect(findButton(view.root, "Apply plan")).toBeUndefined();
+  });
+});
