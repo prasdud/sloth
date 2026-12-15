@@ -1,6 +1,7 @@
 import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 
 import type { SearchHit } from "../lib/ipc";
+import { isImeComposing } from "../lib/keyboard";
 import type { PagesStore } from "./store";
 
 export function QuickSwitcher(props: { store: PagesStore; onClose: () => void }) {
@@ -75,6 +76,7 @@ export function QuickSwitcher(props: { store: PagesStore; onClose: () => void })
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={(event) => {
+            if (isImeComposing(event)) return;
             if (event.key === "Escape") {
               event.preventDefault();
               props.onClose();

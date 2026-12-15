@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import { createResource, createSignal, onCleanup, onMount, Show } from "solid-js";
 
 import type { DeleteStrategy, LibraryHealth, PageSummary } from "../lib/ipc";
+import { isImeComposing } from "../lib/keyboard";
 import { toDomainError } from "../lib/errors";
 import { Button } from "../ui/Button";
 import { Dialog, DialogActions } from "../ui/Dialog";
@@ -61,6 +62,7 @@ export function Workspace(props: { health: LibraryHealth }) {
   const closeSwitcher = () => setSwitcherOpen(false);
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (isImeComposing(event)) return;
     const modifier = event.metaKey || event.ctrlKey;
 
     if (!modifier) return;

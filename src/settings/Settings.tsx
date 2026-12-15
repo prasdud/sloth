@@ -11,6 +11,7 @@ import {
 } from "solid-js";
 
 import { toDomainError } from "../lib/errors";
+import { isImeComposing } from "../lib/keyboard";
 import {
   ai,
   api,
@@ -40,6 +41,7 @@ export function Settings(props: {
 
   onMount(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (isImeComposing(event)) return;
       if (event.key === "Escape") props.onClose();
     };
     window.addEventListener("keydown", onKey);

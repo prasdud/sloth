@@ -4,6 +4,7 @@ import { RefactorPanel } from "../ai/RefactorPanel";
 import { ReviewPanel } from "../ai/ReviewPanel";
 
 import { Editor, type EditorApi } from "../editor/Editor";
+import { isImeComposing } from "../lib/keyboard";
 import { HistoryPanel } from "./HistoryPanel";
 import type { PagesStore } from "./store";
 import type { SaveState } from "./store";
@@ -50,6 +51,7 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
           onBlur={() => void props.store.flush()}
           onInput={(event) => props.store.onTitleInput(event.currentTarget.value)}
           onKeyDown={(event) => {
+            if (isImeComposing(event)) return;
             if (event.key === "Enter") {
               event.preventDefault();
               document.querySelector<HTMLElement>(".sloth-prose")?.focus();
