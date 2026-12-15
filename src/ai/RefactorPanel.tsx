@@ -106,6 +106,7 @@ export function RefactorPanel(props: {
     let buffer = "";
     let objects: unknown[] = [];
     let rejected: Array<{ line: string; reason: string }> = [];
+    let cancelled = false;
 
     try {
       await ai.stream(
@@ -120,9 +121,16 @@ export function RefactorPanel(props: {
             buffer = parsed.rest;
           } else if (event.type === "failed") {
             setErrors((current) => [...current, event.message]);
+          } else if (event.type === "cancelled") {
+            cancelled = true;
           }
         },
       );
+
+      if (cancelled) {
+        setNote("Cancelled. Nothing changed.");
+        return;
+      }
 
       const tail = parseJsonlLines(`${buffer}\n`);
       objects = objects.concat(tail.objects);
@@ -137,7 +145,11 @@ export function RefactorPanel(props: {
         );
       }
     } catch (caught) {
-      setErrors([toDomainError(caught).message]);
+      if (cancelled) {
+        setNote("Cancelled. Nothing changed.");
+      } else {
+        setErrors([toDomainError(caught).message]);
+      }
     } finally {
       setRunning(false);
     }
@@ -229,6 +241,9 @@ export function RefactorPanel(props: {
           {running() ? "Planning…" : "Run Refactor"}
         </Button>
         <Show when={running()}>
+          <Button variant="ghost" onClick={() => void ai.cancel()}>
+            Cancel
+          </Button>
           <span class="text-[10px] text-ink-muted">{received()} lines</span>
         </Show>
       </div>
