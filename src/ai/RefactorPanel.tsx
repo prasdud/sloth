@@ -209,7 +209,7 @@ export function RefactorPanel(props: {
     try {
       // Snapshot before anything changes, then check that every kept block is
       // byte-identical before the editor sees the new document.
-      await api.versionCreate(props.pageId, "ai_apply");
+      const snapshot = await api.versionCreate(props.pageId, "ai_apply");
 
       const applied = applyPlan(props.docJson, current);
       const check = verifyVerbatim(props.docJson, applied.docJson);
@@ -226,7 +226,7 @@ export function RefactorPanel(props: {
       // disk, so a failed save cannot leave a pile for an edit that never
       // happened.
       if (applied.cutBlocks.length > 0) {
-        await api.cutsCreate(props.pageId, applied.cutBlocks);
+        await api.cutsCreate(props.pageId, applied.cutBlocks, snapshot.id);
       }
       await api.flagsReplace(props.pageId, current.flags);
 

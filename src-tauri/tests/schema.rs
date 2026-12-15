@@ -1,5 +1,6 @@
 use rusqlite::Connection;
 use sloth_note_lib::db::Database;
+use sloth_note_lib::error::AppError;
 
 fn table_names(conn: &Connection) -> Vec<String> {
     let mut statement = conn
@@ -84,6 +85,43 @@ fn migrations_are_idempotent_across_reopens() {
         })
         .expect("count");
     assert_eq!(applied, 2, "reopening must not re-run migrations");
+}
+
+#[test]
+fn refuses_databases_newer_than_the_supported_schema() {
+    let dir = tempfile::tempdir().expect("temp dir");
+    let path = dir.path().join("sloth-note.db");
+    drop(Database::open(&path).expect("open"));
+
+    let conn = Connection::open(&path).expect("reopen");
+    conn.execute(
+        "INSERT INTO schema_migrations (version, applied_at)
+         VALUES (999, '2026-12-04T00:00:00Z')",
+        [],
+    )
+    .expect("record newer schema");
+    drop(conn);
+
+    let error = Database::open(&path).expect_err("newer schema must be refused");
+    assert!(
+        matches!(
+            error,
+            AppError::SchemaTooNew {
+                found: 999,
+                supported: 2
+            }
+        ),
+        "unexpected error: {error:?}"
+    );
+    let message = error.to_string();
+    assert!(
+        message.contains("999"),
+        "error names the found version: {message}"
+    );
+    assert!(
+        message.contains("newer"),
+        "error explains the mismatch: {message}"
+    );
 }
 
 #[test]

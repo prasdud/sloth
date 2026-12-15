@@ -23,6 +23,7 @@ export function buildExtensions(options: ExtensionOptions = {}) {
     StarterKit.configure({
       heading: { levels: [1, 2, 3] },
       link: { openOnClick: false, autolink: true },
+      undoRedo: { depth: 200 },
     }),
     TableKit.configure({ table: { resizable: false } }),
     Placeholder.configure({ placeholder: "Start dumping your thoughts…" }),

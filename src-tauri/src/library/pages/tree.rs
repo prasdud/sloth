@@ -352,6 +352,7 @@ fn insert_copy(
 ) -> Result<Page> {
     let id = Uuid::now_v7().to_string();
     let now = crate::db::migrations::now_iso8601();
+    let doc_json = reidentify_blocks(&source.doc_json)?;
     tx.execute(
         "INSERT INTO pages (id, parent_id, position, title, doc_json, markdown_cache,
                             created_at, updated_at, rev)
@@ -361,7 +362,7 @@ fn insert_copy(
             parent_id,
             position,
             source.title,
-            source.doc_json,
+            doc_json,
             source.markdown_cache,
             now
         ],
@@ -370,6 +371,41 @@ fn insert_copy(
     let copy = fetch(tx, &id)?;
     index_page(tx, &copy)?;
     Ok(copy)
+}
+
+/// Gives every block in a duplicated document a fresh persistent id. Text and
+/// marks are left byte-for-byte identical.
+fn reidentify_blocks(doc_json: &str) -> Result<String> {
+    let mut value: serde_json::Value = serde_json::from_str(doc_json)
+        .map_err(|_| AppError::InvalidInput("doc_json is not valid JSON".into()))?;
+
+    fn walk(node: &mut serde_json::Value) {
+        if let Some(object) = node.as_object_mut() {
+            if let Some(attrs) = object
+                .get_mut("attrs")
+                .and_then(|attrs| attrs.as_object_mut())
+            {
+                if attrs.contains_key("blockId") {
+                    attrs.insert(
+                        "blockId".to_string(),
+                        serde_json::Value::String(Uuid::now_v7().to_string()),
+                    );
+                }
+            }
+            if let Some(children) = object
+                .get_mut("content")
+                .and_then(|content| content.as_array_mut())
+            {
+                for child in children {
+                    walk(child);
+                }
+            }
+        }
+    }
+
+    walk(&mut value);
+    serde_json::to_string(&value)
+        .map_err(|_| AppError::InvalidInput("doc_json could not be serialised".into()))
 }
 
 fn copy_children(tx: &Transaction<'_>, source_parent: &str, copy_parent: &str) -> Result<()> {
