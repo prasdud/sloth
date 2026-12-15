@@ -9,6 +9,7 @@ import {
   type RefactorPlan,
 } from "../ai/refactor";
 import { collectReviewBlocks, parseJsonlLines } from "../ai/review";
+import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { provisionalLabels } from "../editor/labels";
 import { toDomainError } from "../lib/errors";
 import { ai, api, type PromptSettings } from "../lib/ipc";
@@ -101,6 +102,10 @@ export function RefactorPanel(props: {
       return;
     }
 
+    if (!beginAiRun("refactor")) {
+      setErrors([AI_RUN_BUSY]);
+      return;
+    }
     setRunning(true);
     setReceived(0);
 
@@ -140,6 +145,7 @@ export function RefactorPanel(props: {
     } catch (caught) {
       setErrors([toDomainError(caught).message]);
     } finally {
+      endAiRun();
       setRunning(false);
     }
   };
@@ -226,7 +232,16 @@ export function RefactorPanel(props: {
       </div>
 
       <div class="flex items-center gap-2 border-b border-line px-3 py-2">
-        <Button variant="solid" disabled={running()} onClick={() => void run()}>
+        <Button
+          variant="solid"
+          disabled={running() || activeAiRun() !== null}
+          title={
+            activeAiRun() !== null && activeAiRun() !== "refactor"
+              ? AI_RUN_BUSY
+              : undefined
+          }
+          onClick={() => void run()}
+        >
           {running() ? "Planning…" : "Run Refactor"}
         </Button>
         <Show when={running()}>
