@@ -41,6 +41,7 @@ export function Settings(props: {
   health: LibraryHealth;
   version: string;
   onClose: () => void;
+  onKeyChange?: () => void;
 }) {
   const [tab, setTab] = createSignal<Tab>("general");
 
@@ -99,7 +100,7 @@ export function Settings(props: {
               <GeneralTab health={props.health} />
             </Show>
             <Show when={tab() === "ai"}>
-              <ProviderTab />
+              <ProviderTab onKeyChange={props.onKeyChange} />
             </Show>
             <Show when={tab() === "prompts"}>
               <PromptsTab />
@@ -174,7 +175,7 @@ function GeneralTab(props: { health: LibraryHealth }) {
   );
 }
 
-function ProviderTab() {
+function ProviderTab(props: { onKeyChange?: () => void }) {
   const [settings] = createResource(() => ai.settings());
   const [keyStatus, { refetch: refetchKey }] = createResource(() => ai.keyStatus());
   const [baseUrl, setBaseUrl] = createSignal("");
@@ -230,6 +231,7 @@ function ProviderTab() {
       setKey("");
       setMessage("Key stored in the macOS Keychain.");
       await refetchKey();
+      props.onKeyChange?.();
     } catch (caught) {
       setError(toDomainError(caught).message);
     } finally {
@@ -243,6 +245,7 @@ function ProviderTab() {
       await ai.deleteKey();
       setMessage("Key removed.");
       await refetchKey();
+      props.onKeyChange?.();
     } catch (caught) {
       setError(toDomainError(caught).message);
     } finally {

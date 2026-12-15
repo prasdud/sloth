@@ -20,7 +20,9 @@ export function Workspace(props: { health: LibraryHealth }) {
   const [sidebarOpen, setSidebarOpen] = createSignal(true);
   const [pendingDelete, setPendingDelete] = createSignal<PageSummary | null>(null);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
+  const [keyRevision, setKeyRevision] = createSignal(0);
   const [appInfo] = createResource(() => api.appInfo());
+  const refreshKeyStatus = () => setKeyRevision((revision) => revision + 1);
   const [strategy, setStrategy] = createSignal<DeleteStrategy>("move_children_up");
 
   onMount(() => {
@@ -205,7 +207,11 @@ export function Workspace(props: { health: LibraryHealth }) {
               </div>
             }
           >
-            <PageView store={store} readOnly={props.health.readOnly} />
+            <PageView
+              store={store}
+              readOnly={props.health.readOnly}
+              keyRevision={keyRevision()}
+            />
           </Show>
         </main>
       </div>
@@ -218,7 +224,11 @@ export function Workspace(props: { health: LibraryHealth }) {
         <Settings
           health={props.health}
           version={appInfo()?.version ?? ""}
-          onClose={() => setSettingsOpen(false)}
+          onKeyChange={refreshKeyStatus}
+          onClose={() => {
+            setSettingsOpen(false);
+            refreshKeyStatus();
+          }}
         />
       </Show>
 

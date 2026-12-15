@@ -9,8 +9,9 @@ import {
   type RefactorPlan,
 } from "../ai/refactor";
 import { createAiNoticeGate, providerLabel } from "../ai/privacy";
+import { preconditionReasons } from "../ai/preconditions";
 import { PrivacyNotice } from "../ai/PrivacyNotice";
-import { collectReviewBlocks, parseJsonlLines } from "../ai/review";
+import { collectReviewBlocks, countWords, parseJsonlLines } from "../ai/review";
 import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { provisionalLabels } from "../editor/labels";
 import { toDomainError } from "../lib/errors";
@@ -29,6 +30,7 @@ export function RefactorPanel(props: {
   pageId: string;
   pageTitle: string;
   docJson: string;
+  keyRevision: number;
   onClose: () => void;
   onApply: (docJson: string) => Promise<boolean>;
   onInsertBlock: (blockJson: string) => void;
@@ -49,7 +51,10 @@ export function RefactorPanel(props: {
     api.annotationsList(props.pageId),
   );
   const [prompts] = createResource<{ refactor: PromptSettings }>(() => ai.prompts());
-  const [keyStatus] = createResource(() => ai.keyStatus());
+  const [keyStatus] = createResource(
+    () => props.keyRevision,
+    () => ai.keyStatus(),
+  );
   const [aiSettings] = createResource(() => ai.settings());
   const notice = createAiNoticeGate();
 
@@ -61,6 +66,17 @@ export function RefactorPanel(props: {
   const [busy, setBusy] = createSignal(false);
 
   const blocks = () => collectReviewBlocks(props.docJson);
+  const runReason = () =>
+    preconditionReasons({
+      keyConfigured: keyStatus.error
+        ? false
+        : keyStatus()
+          ? keyStatus()!.configured
+          : null,
+      blockCount: blocks().length,
+      wordCount: countWords(blocks()),
+      activeAiRun: activeAiRun(),
+    }).refactor;
   const labels = () => provisionalLabels(props.docJson);
   const flags = () =>
     (annotations() ?? []).filter(
@@ -252,12 +268,8 @@ export function RefactorPanel(props: {
       <div class="flex items-center gap-2 border-b border-line px-3 py-2">
         <Button
           variant="solid"
-          disabled={running() || activeAiRun() !== null}
-          title={
-            activeAiRun() !== null && activeAiRun() !== "refactor"
-              ? AI_RUN_BUSY
-              : undefined
-          }
+          disabled={running() || runReason() !== null}
+          title={running() ? undefined : (runReason() ?? undefined)}
           onClick={() => void run()}
         >
           {running() ? "Planning…" : "Run Refactor"}
@@ -270,6 +282,13 @@ export function RefactorPanel(props: {
         </Show>
       </div>
 
+      <Show when={!running() && runReason()}>
+        {(message) => (
+          <p class="border-b border-line px-3 py-1.5 text-[10px] text-warning">
+            {message()}
+          </p>
+        )}
+      </Show>
       <Show when={note()}>
         {(message) => (
           <p class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">

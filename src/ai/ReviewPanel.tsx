@@ -7,6 +7,7 @@ import {
   validateReview,
 } from "../ai/review";
 import { createAiNoticeGate, providerLabel } from "../ai/privacy";
+import { preconditionReasons } from "../ai/preconditions";
 import { PrivacyNotice } from "../ai/PrivacyNotice";
 import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { toDomainError } from "../lib/errors";
@@ -38,6 +39,7 @@ export function ReviewPanel(props: {
   pageId: string;
   pageTitle: string;
   docJson: string;
+  keyRevision: number;
   onClose: () => void;
   onHighlights: (blockIds: string[]) => void;
 }) {
@@ -45,7 +47,10 @@ export function ReviewPanel(props: {
     api.annotationsList(props.pageId),
   );
   const [prompts] = createResource<Prompts>(() => ai.prompts());
-  const [keyStatus] = createResource(() => ai.keyStatus());
+  const [keyStatus] = createResource(
+    () => props.keyRevision,
+    () => ai.keyStatus(),
+  );
   const [aiSettings] = createResource(() => ai.settings());
   const notice = createAiNoticeGate();
 
@@ -56,6 +61,17 @@ export function ReviewPanel(props: {
   const [error, setError] = createSignal<string | null>(null);
 
   const blocks = () => buildReviewPayload(props.pageTitle, props.docJson);
+  const runReason = () =>
+    preconditionReasons({
+      keyConfigured: keyStatus.error
+        ? false
+        : keyStatus()
+          ? keyStatus()!.configured
+          : null,
+      blockCount: blocks().payload.blocks.length,
+      wordCount: blocks().words,
+      activeAiRun: activeAiRun(),
+    }).review;
   const open = () =>
     (annotations() ?? []).filter((annotation) => annotation.status === "open");
   const orphans = () => orphanedComments(open(), blocks().payload.blocks);
@@ -219,10 +235,8 @@ export function ReviewPanel(props: {
       <div class="flex items-center gap-2 border-b border-line px-3 py-2">
         <Button
           variant="solid"
-          disabled={running() || activeAiRun() !== null}
-          title={
-            activeAiRun() !== null && activeAiRun() !== "review" ? AI_RUN_BUSY : undefined
-          }
+          disabled={running() || runReason() !== null}
+          title={running() ? undefined : (runReason() ?? undefined)}
           onClick={() => void reRun()}
         >
           {running() ? "Reviewing…" : open().length > 0 ? "Run again" : "Run Review"}
@@ -238,6 +252,13 @@ export function ReviewPanel(props: {
         </Show>
       </div>
 
+      <Show when={!running() && runReason()}>
+        {(message) => (
+          <p class="border-b border-line px-3 py-1.5 text-[10px] text-warning">
+            {message()}
+          </p>
+        )}
+      </Show>
       <Show when={note()}>
         {(message) => (
           <p class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">
@@ -251,12 +272,6 @@ export function ReviewPanel(props: {
             {message()}
           </p>
         )}
-      </Show>
-
-      <Show when={blocks().tooLong}>
-        <p class="border-b border-line px-3 py-1.5 text-[10px] text-warning">
-          {blocks().words.toLocaleString()} words — over the 15,000-word review cap.
-        </p>
       </Show>
 
       <div class="min-h-0 flex-1 overflow-y-auto">
