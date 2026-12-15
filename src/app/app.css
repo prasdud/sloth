@@ -42,6 +42,12 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
+/* Visible keyboard focus for controls that do not set their own ring. */
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
+}
+
 /* The window uses a hidden titlebar: leave room for the traffic lights. */
 .titlebar-drag {
   -webkit-app-region: drag;

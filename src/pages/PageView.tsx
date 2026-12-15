@@ -114,6 +114,7 @@ export function PageView(props: {
           }}
           title={refactorReason() ?? "Refactor (⌘⇧F)"}
           aria-disabled={refactorReason() !== null}
+          aria-expanded={refactorOpen()}
           disabled={refactorReason() !== null}
           onClick={toggleRefactor}
         >
@@ -128,6 +129,7 @@ export function PageView(props: {
           }}
           title={reviewReason() ?? "Review (⌘⇧R)"}
           aria-disabled={reviewReason() !== null}
+          aria-expanded={reviewOpen()}
           disabled={reviewReason() !== null}
           onClick={toggleReview}
         >
@@ -141,6 +143,7 @@ export function PageView(props: {
             "text-ink-muted hover:bg-line/60 hover:text-ink": !historyOpen(),
           }}
           title="Version history"
+          aria-expanded={historyOpen()}
           onClick={() => setHistoryOpen((open) => !open)}
         >
           History
@@ -153,6 +156,7 @@ export function PageView(props: {
             "text-ink-muted hover:bg-line/60 hover:text-ink": !focusMode(),
           }}
           title="Focus mode: dim everything but the current block"
+          aria-pressed={focusMode()}
           onClick={() => setFocusMode((value) => !value)}
         >
           Focus
@@ -169,7 +173,10 @@ export function PageView(props: {
 
       <Show when={error()}>
         {(domain) => (
-          <div class="mx-10 mt-3 flex items-start gap-3 rounded-md border border-danger/40 bg-danger/8 px-3 py-2">
+          <div
+            class="mx-10 mt-3 flex items-start gap-3 rounded-md border border-danger/40 bg-danger/8 px-3 py-2"
+            role="alert"
+          >
             <div class="min-w-0 flex-1">
               <p class="text-xs font-medium text-danger">
                 {isConflict()
