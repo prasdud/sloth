@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { isUuidV7 } from "../editor/uuid";
 import {
   applyPlan,
   buildRefactorPayload,
@@ -166,6 +167,38 @@ describe("applyPlan", () => {
     expect(JSON.parse(applied.cutBlocks[0]!)).toMatchObject({
       attrs: { blockId: ids.d },
     });
+  });
+
+  it("assigns fresh unique UUIDv7 block IDs to labels and preserves kept block IDs", () => {
+    const result = validatePlan([outline, cuts], blocks()).plan!;
+    const applied = applyPlan(doc(), result);
+    const parsed = JSON.parse(applied.docJson) as {
+      content: Array<{
+        type: string;
+        attrs: Record<string, unknown>;
+        content?: Array<{ text?: string }>;
+      }>;
+    };
+
+    const headings = parsed.content.filter((node) => node.type === "heading");
+    const labelIds = headings.map((node) => node.attrs["blockId"]);
+    expect(labelIds).toHaveLength(2);
+    for (const blockId of labelIds) {
+      expect(isUuidV7(blockId)).toBe(true);
+    }
+    expect(new Set(labelIds).size).toBe(labelIds.length);
+
+    const paragraphs = parsed.content.filter((node) => node.type === "paragraph");
+    expect(paragraphs.map((node) => node.attrs["blockId"])).toEqual([
+      ids.a,
+      ids.c,
+      ids.b,
+    ]);
+    expect(paragraphs.map((node) => node.content?.[0]?.text)).toEqual([
+      "first",
+      "third",
+      "second",
+    ]);
   });
 
   it("keeps every surviving word byte-identical", () => {

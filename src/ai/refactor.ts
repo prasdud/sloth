@@ -1,3 +1,4 @@
+import { uuidv7 } from "../editor/uuid";
 import { collectReviewBlocks, countWords, type ReviewBlock } from "./review";
 
 export const REFACTOR_ROLES = [
@@ -198,8 +199,7 @@ export function validatePlan(objects: unknown[], blocks: ReviewBlock[]): PlanVal
 
   return {
     plan: {
-      outline:
-        outline.filter((item) => item.kind === "block").length > 0 ? outline : outline,
+      outline,
       cuts,
       flags,
     },
@@ -235,7 +235,12 @@ export function applyPlan(sourceDocJson: string, plan: RefactorPlan): AppliedPla
     if (item.kind === "label") {
       content.push({
         type: "heading",
-        attrs: { level: item.level, source: "ai", provisional: true },
+        attrs: {
+          blockId: uuidv7(),
+          level: item.level,
+          source: "ai",
+          provisional: true,
+        },
         content: [{ type: "text", text: item.text }],
       });
       continue;
