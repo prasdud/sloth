@@ -221,3 +221,8 @@ export function orphanedComments(
   const known = new Set(blocks.map((block) => block.blockId));
   return comments.filter((comment) => !known.has(comment.blockId));
 }
+
+export function noSuggestionsNote(skipped: number): string {
+  if (skipped <= 0) return "No usable suggestions.";
+  return `No usable suggestions. Skipped ${skipped} invalid line${skipped === 1 ? "" : "s"}.`;
+}

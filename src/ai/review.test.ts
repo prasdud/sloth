@@ -5,6 +5,7 @@ import {
   buildReviewPayload,
   collectReviewBlocks,
   countWords,
+  noSuggestionsNote,
   orphanedComments,
   parseJsonlLines,
   validateReview,
@@ -181,6 +182,14 @@ describe("review validation", () => {
       "needs_source",
       "inaccurate",
     ]);
+  });
+});
+
+describe("empty review notes", () => {
+  it("reports no usable suggestions, with skipped invalid lines when present", () => {
+    expect(noSuggestionsNote(0)).toBe("No usable suggestions.");
+    expect(noSuggestionsNote(1)).toBe("No usable suggestions. Skipped 1 invalid line.");
+    expect(noSuggestionsNote(3)).toBe("No usable suggestions. Skipped 3 invalid lines.");
   });
 });
 
