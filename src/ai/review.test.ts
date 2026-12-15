@@ -156,6 +156,32 @@ describe("review validation", () => {
     validateReview([valid], blocks(), 100);
     expect(JSON.stringify(blocks())).toBe(before);
   });
+
+  it("validates incrementally as complete lines arrive", () => {
+    const second = { ...valid, role: "inaccurate", reason: "Too strong." };
+    let buffer = "";
+    let objects: unknown[] = [];
+
+    const feed = (chunk: string) => {
+      buffer += chunk;
+      const parsed = parseJsonlLines(buffer);
+      objects = objects.concat(parsed.objects);
+      buffer = parsed.rest;
+      return validateReview(objects, blocks(), 100).comments;
+    };
+
+    expect(feed(`${JSON.stringify(valid)}\n{"type":"comment"}`)).toHaveLength(1);
+
+    // A malformed line does not drop already-valid comments.
+    const afterBad = feed("\nnot json\n");
+    expect(afterBad).toHaveLength(1);
+
+    const afterSecond = feed(`${JSON.stringify(second)}\n`);
+    expect(afterSecond.map((comment) => comment.role)).toEqual([
+      "needs_source",
+      "inaccurate",
+    ]);
+  });
 });
 
 describe("orphans", () => {
