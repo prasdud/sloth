@@ -136,7 +136,7 @@ describe("RefactorPanel run workflow", () => {
     mocks.api.annotationsReplace.mockReset();
     mocks.api.settingsGet.mockReset().mockResolvedValue("true");
     mocks.api.settingsSet.mockReset().mockResolvedValue(undefined);
-    mocks.api.versionCreate.mockReset().mockResolvedValue({});
+    mocks.api.versionCreate.mockReset().mockResolvedValue({ id: "version-1" });
     mocks.api.cutsCreate.mockReset().mockResolvedValue([]);
     mocks.api.flagsReplace.mockReset().mockResolvedValue([]);
     mocks.api.cutRestore.mockReset();
@@ -250,6 +250,47 @@ describe("RefactorPanel run workflow", () => {
     expect(view.root.textContent).not.toContain("Plan ready");
     expect(mocks.api.cutsCreate).not.toHaveBeenCalled();
     expect(mocks.api.flagsReplace).not.toHaveBeenCalled();
+  });
+
+  it("snapshots as ai_apply and links cuts to that snapshot on apply", async () => {
+    const keptOnly = {
+      type: "outline",
+      items: [{ kind: "block", blockId: ids.a }],
+    };
+    const cutOne = { type: "cuts", blockIds: [ids.b] };
+    mocks.ai.stream.mockImplementationOnce(
+      async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
+        onEvent({ type: "started" });
+        onEvent(line(JSON.stringify(keptOnly)));
+        onEvent(line(JSON.stringify(cutOne)));
+        onEvent({ type: "finished" });
+      },
+    );
+
+    const view = mountRefactor();
+    dispose = view.dispose;
+    await clickRun(view.root);
+
+    const applyButton = await vi.waitFor(() => {
+      const candidate = findButton(view.root, "Apply plan");
+      expect(candidate).toBeTruthy();
+      expect(candidate?.disabled).toBe(false);
+      return candidate!;
+    });
+    applyButton.click();
+
+    await vi.waitFor(() => {
+      expect(mocks.api.cutsCreate).toHaveBeenCalled();
+    });
+    expect(mocks.api.versionCreate).toHaveBeenCalledWith(PAGE_ID, "ai_apply");
+    expect(mocks.api.cutsCreate).toHaveBeenCalledWith(
+      PAGE_ID,
+      expect.any(Array),
+      "version-1",
+    );
+    const cutBlocks = mocks.api.cutsCreate.mock.calls[0]?.[1] as string[];
+    expect(cutBlocks).toHaveLength(1);
+    expect(cutBlocks[0]).toContain(ids.b);
   });
 
   it("shows the stream error and Retry when the provider fails", async () => {

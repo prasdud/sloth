@@ -1,6 +1,7 @@
 use sloth_note_lib::error::AppError;
 use sloth_note_lib::library::pages::{DeleteStrategy, MoveTarget, PageRepository};
 use sloth_note_lib::library::Library;
+use uuid::Uuid;
 
 struct Fixture {
     _dir: tempfile::TempDir,
@@ -296,6 +297,122 @@ fn duplicate_copies_the_subtree_with_new_ids() {
     assert_eq!(titles(&copy_children), vec!["Child"]);
     assert_ne!(copy_children[0].id, child.id);
     assert_eq!(copy_children[0].markdown_cache, "body");
+}
+
+#[test]
+fn duplicate_reidentifies_every_block_and_preserves_content() {
+    let fixture = Fixture::new();
+    let pages = fixture.pages();
+    let root = pages.create(None, "Root").expect("root");
+    let child = pages.create(Some(&root.id), "Child").expect("child");
+    let source_doc = r#"{"type":"doc","content":[
+        {"type":"paragraph","attrs":{"blockId":"0193a5c2-0000-7000-8000-000000000001"},"content":[{"type":"text","text":"bold prose","marks":[{"type":"bold"}]}]},
+        {"type":"bulletList","attrs":{"blockId":"0193a5c2-0000-7000-8000-000000000002"},"content":[
+            {"type":"listItem","attrs":{"blockId":"0193a5c2-0000-7000-8000-000000000003"},"content":[
+                {"type":"paragraph","attrs":{"blockId":"0193a5c2-0000-7000-8000-000000000004"},"content":[{"type":"text","text":"nested"}]}
+            ]}
+        ]}
+    ]}"#;
+    pages
+        .save(&root.id, root.rev, source_doc, "bold prose\n\n- nested")
+        .expect("save root");
+    pages
+        .save(&child.id, child.rev, source_doc, "bold prose\n\n- nested")
+        .expect("save child");
+    let root_before = pages.get(&root.id).expect("root before");
+    let child_before = pages.get(&child.id).expect("child before");
+
+    let copy = pages.duplicate(&root.id).expect("duplicate");
+    let copy_children = pages.children(Some(&copy.id)).expect("copy children");
+    assert_eq!(copy_children.len(), 1);
+    let copy_after = pages.get(&copy.id).expect("copy root");
+    let copied_child = &copy_children[0];
+
+    for (original, duplicated) in [(&root_before, &copy_after), (&child_before, copied_child)] {
+        let old_ids = block_ids(&original.doc_json);
+        let new_ids = block_ids(&duplicated.doc_json);
+        assert_eq!(old_ids.len(), 4);
+        assert_eq!(new_ids.len(), old_ids.len());
+        for id in &new_ids {
+            assert!(
+                !old_ids.contains(id),
+                "duplicated block reused original id {id}"
+            );
+            let parsed = Uuid::parse_str(id).expect("uuid");
+            assert_eq!(parsed.get_version_num(), 7, "expected UUIDv7, got {id}");
+        }
+        assert_ne!(old_ids, new_ids);
+        assert_eq!(
+            strip_block_ids(&original.doc_json),
+            strip_block_ids(&duplicated.doc_json),
+            "text and marks must stay identical"
+        );
+    }
+    assert_eq!(copy_after.markdown_cache, root_before.markdown_cache);
+    assert_eq!(copied_child.markdown_cache, child_before.markdown_cache);
+
+    // The original pages and their block ids are untouched.
+    assert_eq!(
+        pages.get(&root.id).expect("root after").doc_json,
+        root_before.doc_json
+    );
+    assert_eq!(
+        pages.get(&child.id).expect("child after").doc_json,
+        child_before.doc_json
+    );
+}
+
+fn block_ids(doc_json: &str) -> Vec<String> {
+    fn walk(node: &serde_json::Value, ids: &mut Vec<String>) {
+        if let Some(id) = node
+            .get("attrs")
+            .and_then(|attrs| attrs.get("blockId"))
+            .and_then(|id| id.as_str())
+        {
+            ids.push(id.to_string());
+        }
+        if let Some(children) = node.get("content").and_then(|value| value.as_array()) {
+            for child in children {
+                walk(child, ids);
+            }
+        }
+    }
+
+    let value: serde_json::Value = serde_json::from_str(doc_json).expect("doc json");
+    let mut ids = Vec::new();
+    walk(&value, &mut ids);
+    ids
+}
+
+fn strip_block_ids(doc_json: &str) -> serde_json::Value {
+    fn strip(value: &serde_json::Value) -> serde_json::Value {
+        match value {
+            serde_json::Value::Object(map) => {
+                let mut result = serde_json::Map::new();
+                for (key, entry) in map {
+                    if key == "attrs" {
+                        if let Some(attrs) = entry.as_object() {
+                            let attrs: serde_json::Map<String, serde_json::Value> = attrs
+                                .iter()
+                                .filter(|(key, _)| key.as_str() != "blockId")
+                                .map(|(key, value)| (key.clone(), value.clone()))
+                                .collect();
+                            result.insert(key.clone(), serde_json::Value::Object(attrs));
+                            continue;
+                        }
+                    }
+                    result.insert(key.clone(), strip(entry));
+                }
+                serde_json::Value::Object(result)
+            }
+            serde_json::Value::Array(items) => {
+                serde_json::Value::Array(items.iter().map(strip).collect())
+            }
+            other => other.clone(),
+        }
+    }
+
+    strip(&serde_json::from_str(doc_json).expect("doc json"))
 }
 
 #[test]

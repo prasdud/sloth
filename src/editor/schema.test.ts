@@ -1,4 +1,5 @@
 import { Editor, type Content } from "@tiptap/core";
+import { closeHistory } from "@tiptap/pm/history";
 import { describe, expect, it } from "vitest";
 
 import { ensureBlockIds } from "./blockId";
@@ -185,6 +186,25 @@ describe("editor schema", () => {
     expect(ids[0]).toBe(shared);
     expect(ids[1]).not.toBe(shared);
     expect(isUuidV7(ids[1]), `second id was ${String(ids[1])}`).toBe(true);
+  });
+
+  it("supports at least 200 undo steps", () => {
+    const editor = makeEditor(JSON.parse(markdownToDocJson("0")));
+
+    for (let i = 0; i < 205; i += 1) {
+      const position = editor.state.doc.content.size - 1;
+      const transaction = editor.state.tr.insertText("x", position);
+      editor.view.dispatch(closeHistory(transaction));
+    }
+    expect(editor.getText()).toBe(`0${"x".repeat(205)}`);
+
+    for (let i = 0; i < 200; i += 1) {
+      editor.commands.undo();
+    }
+    const text = editor.getText();
+    editor.destroy();
+
+    expect(text).toBe(`0${"x".repeat(5)}`);
   });
 
   it("assigns ids to blocks created by a split", () => {

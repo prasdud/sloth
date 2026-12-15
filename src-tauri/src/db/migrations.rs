@@ -29,6 +29,12 @@ pub fn apply(conn: &mut Connection) -> Result<i64> {
         );",
     )?;
 
+    let supported = MIGRATIONS.iter().map(|m| m.version).max().unwrap_or(0);
+    let found = current_version(conn)?;
+    if found > supported {
+        return Err(AppError::SchemaTooNew { found, supported });
+    }
+
     for migration in MIGRATIONS {
         if is_applied(conn, migration.version)? {
             continue;

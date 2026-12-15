@@ -15,6 +15,9 @@ pub enum AppError {
     #[error("migration {version} failed: {detail}")]
     Migration { version: i64, detail: String },
 
+    #[error("database schema version {found} is newer than this app supports (latest supported: {supported}); update Sloth Note to open this library")]
+    SchemaTooNew { found: i64, supported: i64 },
+
     #[error("{0}")]
     Library(String),
 
@@ -48,6 +51,7 @@ impl AppError {
             Self::Database(_) => "database",
             Self::LibraryIo { .. } => "library_io",
             Self::Migration { .. } => "migration",
+            Self::SchemaTooNew { .. } => "schema_too_new",
             Self::Library(_) => "library",
             Self::Conflict { .. } => "conflict",
             Self::NotFound => "not_found",
