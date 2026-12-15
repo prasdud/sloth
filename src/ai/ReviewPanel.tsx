@@ -97,6 +97,7 @@ export function ReviewPanel(props: {
     let objects: unknown[] = [];
     let rejected: Array<{ line: string; reason: string }> = [];
     let failure: string | null = null;
+    let cancelled = false;
 
     try {
       await ai.stream(
@@ -111,6 +112,8 @@ export function ReviewPanel(props: {
             buffer = parsed.rest;
           } else if (event.type === "failed") {
             failure = event.message;
+          } else if (event.type === "cancelled") {
+            cancelled = true;
           }
         },
       );
@@ -121,8 +124,6 @@ export function ReviewPanel(props: {
 
       const validation = validateReview(objects, built.payload.blocks, built.words);
       const totalSkipped = rejected.length + validation.rejected.length;
-      setSkipped(totalSkipped);
-
       const comments: NewComment[] = validation.comments.map((comment) => ({
         blockId: comment.blockId,
         role: comment.role,
@@ -130,10 +131,21 @@ export function ReviewPanel(props: {
         quote: comment.quote,
       }));
 
+      if (cancelled && comments.length === 0) {
+        setNote("Cancelled. No comments were added.");
+        return;
+      }
+
+      setSkipped(totalSkipped);
+
       const saved = await api.annotationsReplace(props.pageId, comments);
       refreshHighlights(saved);
 
-      if (validation.overCap) {
+      if (cancelled) {
+        setNote(
+          `Cancelled. Kept ${comments.length} comment${comments.length === 1 ? "" : "s"} received so far.`,
+        );
+      } else if (validation.overCap) {
         setNote(
           "The model returned more comments than allowed; the extra ones were dropped.",
         );
@@ -147,10 +159,14 @@ export function ReviewPanel(props: {
         );
       }
 
-      if (failure) setError(failure);
+      if (failure && !cancelled) setError(failure);
       await refetch();
     } catch (caught) {
-      setError(toDomainError(caught).message);
+      if (cancelled) {
+        setNote("Cancelled. No comments were added.");
+      } else {
+        setError(toDomainError(caught).message);
+      }
     } finally {
       endAiRun();
       setRunning(false);
@@ -206,6 +222,9 @@ export function ReviewPanel(props: {
           {running() ? "Reviewing…" : open().length > 0 ? "Run again" : "Run Review"}
         </Button>
         <Show when={running()}>
+          <Button variant="ghost" onClick={() => void ai.cancel()}>
+            Cancel
+          </Button>
           <span class="text-[10px] text-ink-muted">{received()} lines</span>
         </Show>
         <Show when={!running() && skipped() > 0}>
