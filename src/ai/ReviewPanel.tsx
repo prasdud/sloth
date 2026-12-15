@@ -5,6 +5,7 @@ import {
   orphanedComments,
   parseJsonlLines,
   validateReview,
+  type ReviewComment,
 } from "../ai/review";
 import { createAiNoticeGate, providerLabel } from "../ai/privacy";
 import { preconditionReasons } from "../ai/preconditions";
@@ -35,6 +36,52 @@ const ROLE_STYLE: Record<string, string> = {
   weak_claim: "bg-line text-ink-muted",
 };
 
+function CommentCard(props: {
+  role: string;
+  quote: string;
+  reason: string;
+  onResolve?: () => void;
+  onDismiss?: () => void;
+}) {
+  return (
+    <article class="border-b border-line/60 px-3 py-2">
+      <div class="flex items-center gap-1.5">
+        <span
+          class="rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide"
+          classList={{ [ROLE_STYLE[props.role] ?? "bg-line"]: true }}
+        >
+          {ROLE_LABEL[props.role] ?? props.role}
+        </span>
+      </div>
+
+      <Show when={props.quote}>
+        <p class="mt-1 border-l-2 border-line pl-2 text-[11px] italic text-ink-muted">
+          “{props.quote}”
+        </p>
+      </Show>
+
+      <p class="mt-1 text-[11px] leading-relaxed">{props.reason}</p>
+
+      <Show when={props.onResolve && props.onDismiss}>
+        <div class="mt-1.5 flex gap-1">
+          <button
+            class="rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:bg-line/60 hover:text-ink"
+            onClick={() => props.onResolve?.()}
+          >
+            Resolve
+          </button>
+          <button
+            class="rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:bg-line/60 hover:text-ink"
+            onClick={() => props.onDismiss?.()}
+          >
+            Dismiss
+          </button>
+        </div>
+      </Show>
+    </article>
+  );
+}
+
 export function ReviewPanel(props: {
   pageId: string;
   pageTitle: string;
@@ -56,6 +103,7 @@ export function ReviewPanel(props: {
 
   const [running, setRunning] = createSignal(false);
   const [received, setReceived] = createSignal(0);
+  const [streamed, setStreamed] = createSignal<ReviewComment[]>([]);
   const [skipped, setSkipped] = createSignal(0);
   const [note, setNote] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
@@ -113,6 +161,7 @@ export function ReviewPanel(props: {
     }
     setRunning(true);
     setReceived(0);
+    setStreamed([]);
     setSkipped(0);
 
     let buffer = "";
@@ -132,6 +181,11 @@ export function ReviewPanel(props: {
             objects = objects.concat(parsed.objects);
             rejected = rejected.concat(parsed.rejected);
             buffer = parsed.rest;
+            if (parsed.objects.length > 0) {
+              setStreamed(
+                validateReview(objects, built.payload.blocks, built.words).comments,
+              );
+            }
           } else if (event.type === "failed") {
             failure = event.message;
           } else if (event.type === "cancelled") {
@@ -190,6 +244,7 @@ export function ReviewPanel(props: {
         setError(toDomainError(caught).message);
       }
     } finally {
+      setStreamed([]);
       endAiRun();
       setRunning(false);
     }
@@ -276,7 +331,7 @@ export function ReviewPanel(props: {
 
       <div class="min-h-0 flex-1 overflow-y-auto">
         <Show
-          when={open().length > 0}
+          when={running() || open().length > 0}
           fallback={
             <p class="px-3 py-6 text-center text-xs leading-relaxed text-ink-muted">
               No open comments. Run Review to have the model point at problems. It never
@@ -284,43 +339,41 @@ export function ReviewPanel(props: {
             </p>
           }
         >
-          <For each={open()}>
-            {(comment) => (
-              <article class="border-b border-line/60 px-3 py-2">
-                <div class="flex items-center gap-1.5">
-                  <span
-                    class="rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide"
-                    classList={{ [ROLE_STYLE[comment.role] ?? "bg-line"]: true }}
-                  >
-                    {ROLE_LABEL[comment.role] ?? comment.role}
-                  </span>
-                </div>
-
-                <Show when={comment.quote}>
-                  <p class="mt-1 border-l-2 border-line pl-2 text-[11px] italic text-ink-muted">
-                    “{comment.quote}”
-                  </p>
-                </Show>
-
-                <p class="mt-1 text-[11px] leading-relaxed">{comment.reason}</p>
-
-                <div class="mt-1.5 flex gap-1">
-                  <button
-                    class="rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:bg-line/60 hover:text-ink"
-                    onClick={() => void setStatus(comment.id, "resolved")}
-                  >
-                    Resolve
-                  </button>
-                  <button
-                    class="rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:bg-line/60 hover:text-ink"
-                    onClick={() => void setStatus(comment.id, "dismissed")}
-                  >
-                    Dismiss
-                  </button>
-                </div>
-              </article>
-            )}
-          </For>
+          <Show
+            when={running()}
+            fallback={
+              <For each={open()}>
+                {(comment) => (
+                  <CommentCard
+                    role={comment.role}
+                    quote={comment.quote}
+                    reason={comment.reason}
+                    onResolve={() => void setStatus(comment.id, "resolved")}
+                    onDismiss={() => void setStatus(comment.id, "dismissed")}
+                  />
+                )}
+              </For>
+            }
+          >
+            <Show
+              when={streamed().length > 0}
+              fallback={
+                <p class="px-3 py-6 text-center text-xs leading-relaxed text-ink-muted">
+                  Waiting for comments…
+                </p>
+              }
+            >
+              <For each={streamed()}>
+                {(comment) => (
+                  <CommentCard
+                    role={comment.role}
+                    quote={comment.quote}
+                    reason={comment.reason}
+                  />
+                )}
+              </For>
+            </Show>
+          </Show>
         </Show>
 
         <Show when={orphans().length > 0}>
