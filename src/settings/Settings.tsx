@@ -69,6 +69,7 @@ export function Settings(props: {
       >
         <nav
           class="w-40 shrink-0 border-r border-line bg-canvas/60 p-2"
+          role="tablist"
           aria-label="Settings sections"
         >
           <For each={TABS}>
@@ -79,6 +80,10 @@ export function Settings(props: {
                   "bg-line/70 text-ink": tab() === item.id,
                   "text-ink-muted hover:bg-line/40 hover:text-ink": tab() !== item.id,
                 }}
+                id={`settings-tab-${item.id}`}
+                role="tab"
+                aria-selected={tab() === item.id}
+                aria-controls={`settings-panel-${item.id}`}
                 onClick={() => setTab(item.id)}
               >
                 {item.label}
@@ -95,7 +100,12 @@ export function Settings(props: {
             </Button>
           </div>
 
-          <div class="min-h-0 flex-1 overflow-y-auto p-4">
+          <div
+            class="min-h-0 flex-1 overflow-y-auto p-4"
+            role="tabpanel"
+            id={`settings-panel-${tab()}`}
+            aria-labelledby={`settings-tab-${tab()}`}
+          >
             <Show when={tab() === "general"}>
               <GeneralTab health={props.health} />
             </Show>
@@ -151,7 +161,7 @@ function GeneralTab(props: { health: LibraryHealth }) {
         <p class="break-all font-mono text-[11px]">{props.health.libraryPath}</p>
       </Field>
       <Field label="Theme" hint="Applies immediately and is remembered per library.">
-        <div class="flex gap-1">
+        <div class="flex gap-1" role="group" aria-label="Theme">
           <For each={["system", "light", "dark"]}>
             {(option) => (
               <button
@@ -160,6 +170,7 @@ function GeneralTab(props: { health: LibraryHealth }) {
                   "border-accent bg-accent/10": theme() === option,
                   "border-line hover:bg-line/40": theme() !== option,
                 }}
+                aria-pressed={theme() === option}
                 onClick={() => void applyTheme(option)}
               >
                 {option}
@@ -272,6 +283,7 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
       <div class="mb-4 flex items-center gap-2">
         <span
           class="size-2 rounded-full"
+          aria-hidden="true"
           classList={{
             "bg-accent": keyStatus()?.configured ?? false,
             "bg-line": !(keyStatus()?.configured ?? false),
@@ -338,6 +350,7 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
           <input
             class="w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-[11px] outline-none focus:border-accent"
             value={baseUrl()}
+            aria-label="Base URL"
             onInput={(event) => setBaseUrl(event.currentTarget.value)}
           />
         </div>
@@ -346,6 +359,7 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
           <input
             class="w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-[11px] outline-none focus:border-accent"
             value={model()}
+            aria-label="Model"
             onInput={(event) => setModel(event.currentTarget.value)}
           />
         </div>
@@ -356,10 +370,18 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
       </Button>
 
       <Show when={message()}>
-        {(text) => <p class="mt-3 text-[11px] text-accent">{text()}</p>}
+        {(text) => (
+          <p class="mt-3 text-[11px] text-accent" role="status">
+            {text()}
+          </p>
+        )}
       </Show>
       <Show when={error()}>
-        {(text) => <p class="mt-3 text-[11px] text-danger">{text()}</p>}
+        {(text) => (
+          <p class="mt-3 text-[11px] text-danger" role="alert">
+            {text()}
+          </p>
+        )}
       </Show>
 
       <Show when={keyStatus()?.configured}>
@@ -496,6 +518,7 @@ function PromptsTab() {
                 "border-accent bg-accent/10": kind() === option,
                 "border-line hover:bg-line/40": kind() !== option,
               }}
+              aria-pressed={kind() === option}
               onClick={() => select(option)}
             >
               {option}
@@ -514,6 +537,7 @@ function PromptsTab() {
       <textarea
         class="h-56 w-full resize-none rounded border border-line bg-canvas p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-accent"
         value={draft()}
+        aria-label={`${kind()} prompt`}
         onInput={(event) => setDraft(event.currentTarget.value)}
       />
 
@@ -631,6 +655,7 @@ function DataTab(props: { health: LibraryHealth }) {
                       class="shrink-0 rounded px-1 text-[10px] text-accent hover:underline"
                       disabled={busy()}
                       onClick={() => void restore(backup)}
+                      aria-label={`Restore backup from ${backup.date}`}
                     >
                       Restore
                     </button>

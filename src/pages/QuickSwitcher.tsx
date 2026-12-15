@@ -73,6 +73,10 @@ export function QuickSwitcher(props: { store: PagesStore; onClose: () => void })
           }}
           class="w-full border-b border-line bg-transparent px-4 py-3 text-sm outline-none placeholder:text-ink-muted"
           placeholder="Search pages…"
+          aria-label="Search pages"
+          aria-controls="quick-switcher-results"
+          role="combobox"
+          aria-expanded={hits().length > 0}
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={(event) => {
@@ -93,7 +97,12 @@ export function QuickSwitcher(props: { store: PagesStore; onClose: () => void })
           }}
         />
 
-        <div class="max-h-80 overflow-y-auto py-1">
+        <div
+          class="max-h-80 overflow-y-auto py-1"
+          id="quick-switcher-results"
+          role="listbox"
+          aria-label="Pages"
+        >
           <Show
             when={hits().length > 0}
             fallback={
@@ -105,6 +114,9 @@ export function QuickSwitcher(props: { store: PagesStore; onClose: () => void })
                 <button
                   class="block w-full px-4 py-1.5 text-left hover:bg-line/50"
                   classList={{ "bg-line/60": index() === highlighted() }}
+                  role="option"
+                  aria-selected={index() === highlighted()}
+                  tabIndex={-1}
                   onClick={() => choose(hit)}
                 >
                   <span class="block truncate text-[13px]">{hit.title}</span>

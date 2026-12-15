@@ -294,7 +294,9 @@ export function RefactorPanel(props: {
           <Button variant="ghost" onClick={() => void ai.cancel()}>
             Cancel
           </Button>
-          <span class="text-[10px] text-ink-muted">{received()} lines</span>
+          <span class="text-[10px] text-ink-muted" role="status" aria-live="polite">
+            {received()} lines
+          </span>
         </Show>
       </div>
 
@@ -307,7 +309,11 @@ export function RefactorPanel(props: {
       </Show>
       <Show when={note()}>
         {(message) => (
-          <p class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">
+          <p
+            class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted"
+            role="status"
+            aria-live="polite"
+          >
             {message()}
           </p>
         )}
@@ -320,7 +326,9 @@ export function RefactorPanel(props: {
               <div class="min-w-0 space-y-1">
                 <For each={errors()}>
                   {(message) => (
-                    <p class="break-words text-[10px] text-danger">{message}</p>
+                    <p class="break-words text-[10px] text-danger" role="alert">
+                      {message}
+                    </p>
                   )}
                 </For>
               </div>
@@ -337,7 +345,7 @@ export function RefactorPanel(props: {
           </Show>
         }
       >
-        <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
+        <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger" role="alert">
           The model returned an incomplete plan. Run Refactor again.
         </p>
         <details class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">
@@ -363,7 +371,7 @@ export function RefactorPanel(props: {
                   <input
                     class="w-full rounded border border-line bg-canvas px-1.5 py-0.5 text-[11px] outline-none focus:border-accent"
                     value={label.text}
-                    aria-label="AI label"
+                    aria-label={`Edit AI label: ${label.text}`}
                     onKeyDown={(event) => {
                       if (isImeComposing(event)) return;
                       if (event.key === "Enter") {
@@ -381,12 +389,14 @@ export function RefactorPanel(props: {
                     <button
                       class="rounded px-1.5 py-0.5 text-[10px] text-accent hover:bg-accent/10"
                       onClick={() => props.labelActions.accept(label.blockId)}
+                      aria-label={`Accept AI label: ${label.text}`}
                     >
                       Accept
                     </button>
                     <button
                       class="rounded px-1.5 py-0.5 text-[10px] text-danger hover:bg-danger/10"
                       onClick={() => props.labelActions.reject(label.blockId)}
+                      aria-label={`Reject AI label: ${label.text}`}
                     >
                       Reject
                     </button>
@@ -502,6 +512,7 @@ export function RefactorPanel(props: {
               <button
                 class="text-[10px] text-ink-muted hover:text-ink"
                 onClick={() => void exportCuts()}
+                aria-label="Export cut pile"
               >
                 Export
               </button>

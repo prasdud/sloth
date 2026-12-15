@@ -324,10 +324,14 @@ export function ReviewPanel(props: {
           <Button variant="ghost" onClick={() => void ai.cancel()}>
             Cancel
           </Button>
-          <span class="text-[10px] text-ink-muted">{received()} lines</span>
+          <span class="text-[10px] text-ink-muted" role="status" aria-live="polite">
+            {received()} lines
+          </span>
         </Show>
         <Show when={!running() && skipped() > 0}>
-          <span class="text-[10px] text-ink-muted">{skipped()} skipped</span>
+          <span class="text-[10px] text-ink-muted" role="status" aria-live="polite">
+            {skipped()} skipped
+          </span>
         </Show>
       </div>
 
@@ -340,7 +344,11 @@ export function ReviewPanel(props: {
       </Show>
       <Show when={note()}>
         {(message) => (
-          <p class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">
+          <p
+            class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted"
+            role="status"
+            aria-live="polite"
+          >
             {message()}
           </p>
         )}
@@ -348,7 +356,9 @@ export function ReviewPanel(props: {
       <Show when={error()}>
         {(message) => (
           <div class="flex items-start justify-between gap-2 border-b border-line px-3 py-1.5">
-            <p class="min-w-0 break-words text-[10px] text-danger">{message()}</p>
+            <p class="min-w-0 break-words text-[10px] text-danger" role="alert">
+              {message()}
+            </p>
             <Show when={failed()}>
               <Button
                 variant="ghost"

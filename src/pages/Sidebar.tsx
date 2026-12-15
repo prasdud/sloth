@@ -144,6 +144,7 @@ export function Sidebar(props: SidebarProps) {
           class="rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-line/60 hover:text-ink"
           onClick={props.onQuickSwitcher}
           title="Quick switcher (⌘K)"
+          aria-label="Quick switcher (⌘K)"
         >
           ⌘K
         </button>
@@ -181,7 +182,7 @@ export function Sidebar(props: SidebarProps) {
               }
             >
               <For each={rows()}>
-                {(row) => (
+                {(row, index) => (
                   <TreeRow
                     store={props.store}
                     page={row.page}
@@ -189,6 +190,10 @@ export function Sidebar(props: SidebarProps) {
                     hasChildren={row.hasChildren}
                     expanded={row.expanded}
                     selected={props.store.selectedId() === row.page.id}
+                    tabbable={
+                      props.store.selectedId() === row.page.id ||
+                      (index() === 0 && !props.store.selectedId())
+                    }
                     renaming={renamingId() === row.page.id}
                     menuOpen={menuFor() === row.page.id}
                     onToggle={() => props.store.toggleExpand(row.page.id)}
@@ -228,7 +233,11 @@ export function Sidebar(props: SidebarProps) {
 
         <Show when={notice()}>
           {(message) => (
-            <p class="mx-2 mb-1 rounded border border-line bg-canvas px-2 py-1 text-[11px] leading-snug text-ink-muted">
+            <p
+              class="mx-2 mb-1 rounded border border-line bg-canvas px-2 py-1 text-[11px] leading-snug text-ink-muted"
+              role="status"
+              aria-live="polite"
+            >
               {message()}
             </p>
           )}
@@ -287,6 +296,7 @@ interface TreeRowProps {
   hasChildren: boolean;
   expanded: boolean;
   selected: boolean;
+  tabbable: boolean;
   renaming: boolean;
   menuOpen: boolean;
   onToggle: () => void;
@@ -368,9 +378,11 @@ function TreeRow(props: TreeRowProps) {
       }}
       style={{ "padding-left": `${props.depth * 14}px` }}
       role="treeitem"
+      aria-level={props.depth + 1}
       aria-selected={props.selected}
+      aria-current={props.selected ? "page" : undefined}
       aria-expanded={props.hasChildren ? props.expanded : undefined}
-      tabIndex={props.selected ? 0 : -1}
+      tabIndex={props.tabbable ? 0 : -1}
       onClick={props.onSelect}
       onKeyDown={(event) => {
         if (isImeComposing(event)) return;
@@ -386,6 +398,19 @@ function TreeRow(props: TreeRowProps) {
         } else if (event.key === "ArrowLeft" && props.hasChildren) {
           event.preventDefault();
           if (props.expanded) props.onToggle();
+        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+          event.preventDefault();
+          const items = Array.from(
+            event.currentTarget.parentElement?.querySelectorAll<HTMLElement>(
+              '[role="treeitem"]',
+            ) ?? [],
+          );
+          const index = items.indexOf(event.currentTarget);
+          const next = items[index + (event.key === "ArrowDown" ? 1 : -1)];
+          if (next) {
+            next.focus();
+            next.click();
+          }
         }
       }}
       onDblClick={props.onBeginRename}
@@ -397,6 +422,7 @@ function TreeRow(props: TreeRowProps) {
           props.onToggle();
         }}
         aria-label={props.expanded ? "Collapse" : "Expand"}
+        aria-hidden={!props.hasChildren}
         tabIndex={-1}
       >
         <Show when={props.hasChildren} fallback={<span class="opacity-0">›</span>}>
@@ -415,6 +441,7 @@ function TreeRow(props: TreeRowProps) {
         <input
           class="min-w-0 flex-1 rounded border border-accent bg-canvas px-1 text-[13px] outline-none"
           value={props.page.title}
+          aria-label="Rename page"
           autofocus
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
@@ -433,13 +460,15 @@ function TreeRow(props: TreeRowProps) {
       </Show>
 
       <button
-        class="hidden shrink-0 rounded px-1 text-[11px] text-ink-muted hover:bg-line/60 hover:text-ink group-hover:block"
+        class="hidden shrink-0 rounded px-1 text-[11px] text-ink-muted hover:bg-line/60 hover:text-ink group-hover:block group-focus-within:block"
         classList={{ block: props.menuOpen }}
         onClick={(event) => {
           event.stopPropagation();
           props.onMenu();
         }}
         aria-label="Page actions"
+        aria-haspopup="menu"
+        aria-expanded={props.menuOpen}
       >
         ⋯
       </button>
@@ -448,7 +477,14 @@ function TreeRow(props: TreeRowProps) {
         <div
           class="absolute right-1 top-full z-30 mt-0.5 w-36 rounded-md border border-line bg-surface py-1 shadow-lg"
           onClick={(event) => event.stopPropagation()}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              props.onCloseMenu();
+            }
+          }}
           role="menu"
+          aria-label="Page actions"
         >
           <MenuItem label="New child page" onClick={props.onAddChild} />
           <MenuItem label="Rename" onClick={props.onBeginRename} />
@@ -524,12 +560,14 @@ function TrashList(props: {
                 <button
                   class="rounded px-1 text-[11px] text-ink-muted hover:text-ink"
                   onClick={() => void restore(page.id)}
+                  aria-label={`Restore ${page.title}`}
                 >
                   Restore
                 </button>
                 <button
                   class="rounded px-1 text-[11px] text-danger hover:opacity-80"
                   onClick={() => void purge(page.id)}
+                  aria-label={`Delete ${page.title} permanently`}
                 >
                   Delete
                 </button>

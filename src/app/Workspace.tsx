@@ -240,7 +240,11 @@ export function Workspace(props: { health: LibraryHealth }) {
             onClose={() => setPendingDelete(null)}
           >
             <Show when={hasChildren()}>
-              <div class="space-y-2">
+              <div
+                class="space-y-2"
+                role="radiogroup"
+                aria-label="What happens to child pages?"
+              >
                 <StrategyOption
                   label="Move child pages up"
                   description="Children stay in the tree, one level higher."
