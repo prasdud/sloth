@@ -9,6 +9,7 @@ import {
   type ReviewComment,
 } from "../ai/review";
 import { createAiNoticeGate, providerLabel } from "../ai/privacy";
+import { buildAiUnits } from "../ai/segments";
 import { preconditionReasons } from "../ai/preconditions";
 import { PrivacyNotice } from "../ai/PrivacyNotice";
 import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
@@ -112,6 +113,7 @@ export function ReviewPanel(props: {
   const [failed, setFailed] = createSignal(false);
 
   const blocks = () => buildReviewPayload(props.pageTitle, props.docJson);
+  const units = () => buildAiUnits(props.docJson);
   const runReason = () =>
     preconditionReasons({
       keyConfigured: keyStatus.error
@@ -119,7 +121,7 @@ export function ReviewPanel(props: {
         : keyStatus()
           ? keyStatus()!.configured
           : null,
-      blockCount: blocks().payload.blocks.length,
+      unitCount: units().length,
       wordCount: blocks().words,
       activeAiRun: activeAiRun(),
     }).review;

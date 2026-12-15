@@ -12,7 +12,8 @@ import {
 import { createAiNoticeGate, providerLabel } from "../ai/privacy";
 import { preconditionReasons } from "../ai/preconditions";
 import { PrivacyNotice } from "../ai/PrivacyNotice";
-import { collectReviewBlocks, countWords, parseJsonlLines } from "../ai/review";
+import { collectReviewBlocks, parseJsonlLines } from "../ai/review";
+import { buildAiUnits, unitsWordCount } from "../ai/segments";
 import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { provisionalLabels } from "../editor/labels";
 import { toDomainError } from "../lib/errors";
@@ -68,6 +69,7 @@ export function RefactorPanel(props: {
   const [busy, setBusy] = createSignal(false);
 
   const blocks = () => collectReviewBlocks(props.docJson);
+  const units = () => buildAiUnits(props.docJson);
   const runReason = () =>
     preconditionReasons({
       keyConfigured: keyStatus.error
@@ -75,8 +77,8 @@ export function RefactorPanel(props: {
         : keyStatus()
           ? keyStatus()!.configured
           : null,
-      blockCount: blocks().length,
-      wordCount: countWords(blocks()),
+      unitCount: units().length,
+      wordCount: unitsWordCount(units()),
       activeAiRun: activeAiRun(),
     }).refactor;
   const incomplete = () => !failed() && plan() === null && isIncompletePlan(errors());

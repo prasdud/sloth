@@ -4,7 +4,7 @@ import { preconditionReasons, type PreconditionInput } from "./preconditions";
 
 const ready: PreconditionInput = {
   keyConfigured: true,
-  blockCount: 3,
+  unitCount: 3,
   wordCount: 42,
   activeAiRun: null,
 };
@@ -35,7 +35,7 @@ describe("AI precondition reasons", () => {
   });
 
   it("disables both on an empty page", () => {
-    const reasons = preconditionReasons({ ...ready, blockCount: 0, wordCount: 0 });
+    const reasons = preconditionReasons({ ...ready, unitCount: 0, wordCount: 0 });
     expect(reasons.review).toContain("empty");
     expect(reasons.refactor).toContain("empty");
   });
@@ -55,9 +55,9 @@ describe("AI precondition reasons", () => {
     });
   });
 
-  it("disables Refactor for a single block but still allows Review", () => {
-    const reasons = preconditionReasons({ ...ready, blockCount: 1, wordCount: 10 });
+  it("disables Refactor for a single unit but still allows Review", () => {
+    const reasons = preconditionReasons({ ...ready, unitCount: 1, wordCount: 10 });
     expect(reasons.review).toBeNull();
-    expect(reasons.refactor).toContain("at least two blocks");
+    expect(reasons.refactor).toContain("at least two sentences or blocks");
   });
 });

@@ -5,7 +5,8 @@ const MAX_WORDS = 15_000;
 export interface PreconditionInput {
   /** `null` while the key status is still loading. */
   keyConfigured: boolean | null;
-  blockCount: number;
+  /** Derived AI units (sentence segments plus atomic blocks). */
+  unitCount: number;
   wordCount: number;
   activeAiRun: AiRunKind | null;
 }
@@ -22,7 +23,7 @@ function commonReason(input: PreconditionInput, label: "Review" | "Refactor") {
     return `Add a DeepSeek API key in Settings → AI Provider to use ${label}.`;
   }
   if (input.activeAiRun !== null) return AI_RUN_BUSY;
-  if (input.blockCount === 0 || input.wordCount === 0) {
+  if (input.unitCount === 0 || input.wordCount === 0) {
     return `This page is empty. Add some text before running ${label}.`;
   }
   if (input.wordCount > MAX_WORDS) {
@@ -37,8 +38,8 @@ export function preconditionReasons(input: PreconditionInput): PreconditionReaso
   const common = commonReason(input, "Refactor");
   const refactor =
     common ??
-    (input.blockCount < 2
-      ? "Refactor needs at least two blocks. Add another block first."
+    (input.unitCount < 2
+      ? "Refactor needs at least two sentences or blocks. Add more text first."
       : null);
   return { review, refactor };
 }

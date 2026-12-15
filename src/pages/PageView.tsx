@@ -10,7 +10,7 @@ import {
 import { preconditionReasons } from "../ai/preconditions";
 import { RefactorPanel } from "../ai/RefactorPanel";
 import { ReviewPanel } from "../ai/ReviewPanel";
-import { collectReviewBlocks, countWords } from "../ai/review";
+import { buildAiUnits, unitsWordCount } from "../ai/segments";
 import { activeAiRun } from "../ai/run";
 
 import { Editor, type EditorApi } from "../editor/Editor";
@@ -48,15 +48,15 @@ export function PageView(props: {
   let editorApi: EditorApi | undefined;
 
   const reasons = createMemo(() => {
-    const blocks = collectReviewBlocks(props.store.docJson());
+    const units = buildAiUnits(props.store.docJson());
     return preconditionReasons({
       keyConfigured: keyStatus.error
         ? false
         : keyStatus()
           ? keyStatus()!.configured
           : null,
-      blockCount: blocks.length,
-      wordCount: countWords(blocks),
+      unitCount: units.length,
+      wordCount: unitsWordCount(units),
       activeAiRun: activeAiRun(),
     });
   });
