@@ -63,7 +63,9 @@ describe("segment ranges", () => {
       const slice = words.slice(range.start, range.end).trim();
       expect(slice.split(/\s+/).filter(Boolean).length).toBeLessThanOrEqual(60);
     }
-    expect(ranges.map((range) => words.slice(range.start, range.end)).join("")).toBe(words);
+    expect(ranges.map((range) => words.slice(range.start, range.end)).join("")).toBe(
+      words,
+    );
   });
 
   it("prefers climbing out at clause punctuation before 60 words", () => {

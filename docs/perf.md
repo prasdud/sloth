@@ -54,3 +54,19 @@ first run after a build, which is the number to watch when features land.
   Phase 2 owns this baseline and the regression gate.
 - **Open a 5k-word page** likewise depends on the page model (Phase 1) and the
   editor (Phase 2).
+
+## AI sentence segments (2026-12-16)
+
+`pnpm exec vitest run --config vitest.perf.config.ts scripts/app-perf.test.ts`
+on the release baseline machine (Apple M5, jsdom, median of 5 trials):
+
+| Words | Blocks | Units | Derive units | Derive + validate | Validate plan | Apply plan | Payload |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2,000 | 22 | 42 | 0.33 ms | 0.40 ms | 0.02 ms | 0.58 ms | 19,342 B |
+| 5,000 | 55 | 105 | 0.79 ms | 0.71 ms | 0.03 ms | 0.89 ms | 48,193 B |
+| 15,000 | 165 | 315 | 1.76 ms | 1.83 ms | 0.04 ms | 2.64 ms | 144,368 B |
+| 25,000 | 275 | 525 | 3.13 ms | 3.40 ms | 0.07 ms | 4.46 ms | 240,548 B |
+
+At the 15,000-word cap, segment derivation + plan validation is **1.83 ms**
+(target ≤ 10 ms) and apply is **2.64 ms** (budget ≤ 50 ms). Segmentation runs
+only on explicit AI actions; the keystroke and page-open paths are unchanged.

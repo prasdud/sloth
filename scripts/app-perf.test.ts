@@ -3,6 +3,7 @@ import { writeFileSync } from "node:fs";
 import { expect, it } from "vitest";
 
 import { buildRefactorPayload, applyPlan, validatePlan } from "../src/ai/refactor";
+import { buildAiUnits } from "../src/ai/segments";
 import { buildReviewPayload, parseJsonlLines, validateReview } from "../src/ai/review";
 import {
   buildExtensions,
@@ -45,7 +46,7 @@ function measure(run: () => void, trials = 5): { medianMs: number; maxMs: number
 it("records save and AI pipeline timings", () => {
   const results: Record<string, unknown> = {};
 
-  for (const words of [2_000, 5_000, 25_000]) {
+  for (const words of [2_000, 5_000, 15_000, 25_000]) {
     const markdown = documentMarkdown(words);
     const docJson = measure(() => void markdownToDocJson(markdown), 5);
     const parsed = markdownToDocJson(markdown);
@@ -83,24 +84,37 @@ it("records save and AI pipeline timings", () => {
       validateReview(objects, review.payload.blocks, review.words);
     });
 
-    const ids = refactor.blocks.map((block) => block.blockId);
-    const outline = {
+    const outlineFor = (entries: typeof refactor.units) => ({
       type: "outline",
-      items: ids.map((blockId) => ({ kind: "block", blockId })),
-    };
-    const cuts = { type: "cuts", blockIds: [] as string[] };
-    const validation = measure(() => void validatePlan([outline, cuts], refactor.blocks));
-    const plan = validatePlan([outline, cuts], refactor.blocks).plan!;
+      items: entries.map((entry) =>
+        entry.type === "paragraph" && !entry.atomic
+          ? { kind: "paragraph", unitIds: [entry.unitId] }
+          : { kind: "block", unitId: entry.unitId },
+      ),
+    });
+    const cuts = { type: "cuts", unitIds: [] as string[] };
+    const units = refactor.units;
+    const outline = outlineFor(units);
+    const deriveUnits = measure(() => void buildAiUnits(parsed));
+    const deriveValidate = measure(() => {
+      const derived = buildAiUnits(parsed);
+      validatePlan([outlineFor(derived), cuts], derived);
+    });
+    const validation = measure(() => void validatePlan([outline, cuts], units));
+    const plan = validatePlan([outline, cuts], units).plan!;
     const applied = measure(() => void applyPlan(parsed, plan));
     const planApplied = applyPlan(parsed, plan).docJson;
 
     results[`${words}w`] = {
-      blocks: refactor.blocks.length,
+      blocks: new Set(units.map((entry) => entry.blockId)).size,
+      units: units.length,
       payloadBytes: JSON.stringify(refactor.payload).length,
       markdownParse: docJson,
       openPageEditorMount: openPage,
       markdownSerialize: serialized,
       validateReview60: reviewValidation,
+      deriveUnits,
+      deriveValidate,
       validatePlan: validation,
       applyPlan: applied,
       appliedDocBytes: planApplied.length,
@@ -109,5 +123,5 @@ it("records save and AI pipeline timings", () => {
 
   writeFileSync("/tmp/sloth-app-perf.json", JSON.stringify(results, null, 2));
   console.log(JSON.stringify(results, null, 2));
-  expect(Object.keys(results)).toHaveLength(3);
+  expect(Object.keys(results)).toHaveLength(4);
 });

@@ -11,7 +11,11 @@ import {
 } from "solid-js";
 
 import { ensureBlockIds } from "./blockId";
-import { findAnchorRange, findBlockPosition, setCommentHighlights } from "./commentHighlights";
+import {
+  findAnchorRange,
+  findBlockPosition,
+  setCommentHighlights,
+} from "./commentHighlights";
 import { setFlagMarks, type FlagRoles } from "./flagMarks";
 import { acceptLabel, editLabel, rejectLabel } from "./labels";
 import { setFocusMode } from "./focusMode";
@@ -256,9 +260,7 @@ export function Editor(props: EditorProps) {
           .command(({ tr }) => {
             tr.setSelection(
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
-              (instance as any).state.selection.constructor.near(
-                tr.doc.resolve(target),
-              ),
+              (instance as any).state.selection.constructor.near(tr.doc.resolve(target)),
             );
             tr.scrollIntoView();
             return true;
@@ -277,7 +279,10 @@ export function Editor(props: EditorProps) {
               return;
             }
           }
-          const clamped = Math.max(0, Math.min(range.from, instance.state.doc.content.size));
+          const clamped = Math.max(
+            0,
+            Math.min(range.from, instance.state.doc.content.size),
+          );
           const dom = view.domAtPos(clamped);
           const element =
             dom.node.nodeType === 3
