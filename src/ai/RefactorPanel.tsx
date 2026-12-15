@@ -12,6 +12,7 @@ import { collectReviewBlocks, parseJsonlLines } from "../ai/review";
 import { provisionalLabels } from "../editor/labels";
 import { toDomainError } from "../lib/errors";
 import { ai, api, type PromptSettings } from "../lib/ipc";
+import { isImeComposing } from "../lib/keyboard";
 import { Button } from "../ui/Button";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -265,6 +266,7 @@ export function RefactorPanel(props: {
                     value={label.text}
                     aria-label="AI label"
                     onKeyDown={(event) => {
+                      if (isImeComposing(event)) return;
                       if (event.key === "Enter") {
                         event.preventDefault();
                         props.labelActions.edit(label.blockId, event.currentTarget.value);

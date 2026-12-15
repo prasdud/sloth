@@ -17,6 +17,7 @@ import { acceptLabel, editLabel, rejectLabel } from "./labels";
 import { setFocusMode } from "./focusMode";
 import { buildExtensions, serializeMarkdown } from "./schema";
 import { filterCommands, type SlashCommand } from "./slashCommands";
+import { isImeComposing } from "../lib/keyboard";
 
 const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
@@ -121,6 +122,7 @@ export function Editor(props: EditorProps) {
   };
 
   const handleKeyDown = (event: KeyboardEvent): boolean => {
+    if (isImeComposing(event)) return false;
     const open = slash();
     if (!open) return false;
 
@@ -400,6 +402,7 @@ export function Editor(props: EditorProps) {
             placeholder="https://…"
             value={instance?.getAttributes("link")["href"] ?? ""}
             onKeyDown={(event) => {
+              if (isImeComposing(event)) return;
               if (event.key === "Enter") {
                 event.preventDefault();
                 const href = event.currentTarget.value.trim();

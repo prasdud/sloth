@@ -8,6 +8,7 @@ import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
 import { toDomainError } from "../lib/errors";
 import { parseFrontmatter } from "../lib/frontmatter";
 import { api, type PageSummary } from "../lib/ipc";
+import { isImeComposing } from "../lib/keyboard";
 import { markdownToDocJson } from "../editor/schema";
 import { Button } from "../ui/Button";
 import type { PagesStore } from "./store";
@@ -372,6 +373,7 @@ function TreeRow(props: TreeRowProps) {
       tabIndex={props.selected ? 0 : -1}
       onClick={props.onSelect}
       onKeyDown={(event) => {
+        if (isImeComposing(event)) return;
         if (event.key === "Enter" || event.key === " ") {
           event.preventDefault();
           props.onSelect();
@@ -417,6 +419,7 @@ function TreeRow(props: TreeRowProps) {
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
             event.stopPropagation();
+            if (isImeComposing(event)) return;
             if (event.key === "Enter") {
               event.preventDefault();
               props.onCommitRename(event.currentTarget.value);
