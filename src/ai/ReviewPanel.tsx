@@ -6,6 +6,7 @@ import {
   parseJsonlLines,
   validateReview,
 } from "../ai/review";
+import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { toDomainError } from "../lib/errors";
 import {
   ai,
@@ -84,6 +85,10 @@ export function ReviewPanel(props: {
       return;
     }
 
+    if (!beginAiRun("review")) {
+      setError(AI_RUN_BUSY);
+      return;
+    }
     setRunning(true);
     setReceived(0);
     setSkipped(0);
@@ -147,6 +152,7 @@ export function ReviewPanel(props: {
     } catch (caught) {
       setError(toDomainError(caught).message);
     } finally {
+      endAiRun();
       setRunning(false);
     }
   };
@@ -189,7 +195,14 @@ export function ReviewPanel(props: {
       </div>
 
       <div class="flex items-center gap-2 border-b border-line px-3 py-2">
-        <Button variant="solid" disabled={running()} onClick={() => void reRun()}>
+        <Button
+          variant="solid"
+          disabled={running() || activeAiRun() !== null}
+          title={
+            activeAiRun() !== null && activeAiRun() !== "review" ? AI_RUN_BUSY : undefined
+          }
+          onClick={() => void reRun()}
+        >
           {running() ? "Reviewing…" : open().length > 0 ? "Run again" : "Run Review"}
         </Button>
         <Show when={running()}>

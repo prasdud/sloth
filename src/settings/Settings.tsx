@@ -10,6 +10,7 @@ import {
   type JSX,
 } from "solid-js";
 
+import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { toDomainError } from "../lib/errors";
 import {
   ai,
@@ -335,6 +336,11 @@ function DebugStream() {
 
   const start = async () => {
     setLines([]);
+    if (!beginAiRun("test")) {
+      setStatus("failed");
+      setLines([`✕ ${AI_RUN_BUSY}`]);
+      return;
+    }
     setStatus("streaming");
 
     const handle = (event: AiEvent) => {
@@ -359,6 +365,8 @@ function DebugStream() {
     } catch (caught) {
       setStatus("failed");
       setLines((current) => [...current, `✕ ${toDomainError(caught).message}`]);
+    } finally {
+      endAiRun();
     }
   };
 
@@ -370,7 +378,13 @@ function DebugStream() {
         and Refactor use the same channel.
       </p>
       <div class="flex gap-1">
-        <Button disabled={status() === "streaming"} onClick={() => void start()}>
+        <Button
+          disabled={status() === "streaming" || activeAiRun() !== null}
+          title={
+            activeAiRun() !== null && activeAiRun() !== "test" ? AI_RUN_BUSY : undefined
+          }
+          onClick={() => void start()}
+        >
           Send test
         </Button>
         <Button disabled={status() !== "streaming"} onClick={() => void ai.cancel()}>
