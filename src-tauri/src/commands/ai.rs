@@ -1,5 +1,6 @@
 use std::sync::Arc;
 
+use reqwest::Url;
 use tauri::ipc::Channel;
 use tauri::State;
 use tokio_util::sync::CancellationToken;
@@ -62,18 +63,32 @@ fn build_provider(
     }
 }
 
+fn validate_base_url(base_url: &str) -> Result<&str> {
+    let base = base_url.trim();
+    let lower = base.to_ascii_lowercase();
+    let url = Url::parse(base).ok();
+    let valid = url.is_some_and(|url| {
+        (lower.starts_with("https://") || lower.starts_with("http://"))
+            && url.host_str().is_some()
+            && (url.scheme() == "https"
+                || (url.scheme() == "http"
+                    && matches!(url.host_str(), Some("localhost") | Some("127.0.0.1"))))
+    });
+    if !valid {
+        return Err(AppError::InvalidInput(
+            "the base URL must be a valid https URL (or http://localhost for a proxy)".into(),
+        ));
+    }
+    Ok(base)
+}
+
 fn save_settings(
     library: &Library,
     secrets: Arc<dyn SecretStore>,
     base_url: &str,
     model: &str,
 ) -> Result<AiSettingsDto> {
-    let base = base_url.trim();
-    if !(base.starts_with("https://") || base.starts_with("http://localhost")) {
-        return Err(AppError::InvalidInput(
-            "the base URL must be https (or http://localhost for a proxy)".into(),
-        ));
-    }
+    let base = validate_base_url(base_url)?;
 
     let model = model.trim();
     let model = if model.is_empty() {
@@ -267,6 +282,36 @@ mod tests {
             build_provider(&library, secrets).expect("provider").id(),
             "deepseek"
         );
+    }
+
+    #[test]
+    fn base_url_accepts_https_and_local_http_only() {
+        let (_dir, library, secrets) = setup();
+
+        for valid in [
+            "https://example.com/v1",
+            "http://localhost:8080/v1",
+            "http://127.0.0.1:11434/v1",
+        ] {
+            let saved = save_settings(&library, Arc::clone(&secrets), valid, "model")
+                .expect("valid base URL");
+            assert_eq!(saved.base_url, valid);
+        }
+
+        for invalid in [
+            "",
+            "example.com",
+            "https://",
+            "https:example.com",
+            "http://example.com",
+            "http://localhost.example.com",
+            "ftp://example.com",
+            "https://exa mple.com",
+        ] {
+            let error = save_settings(&library, Arc::clone(&secrets), invalid, "model")
+                .expect_err("invalid base URL must be rejected");
+            assert!(matches!(error, AppError::InvalidInput(_)), "{invalid}");
+        }
     }
 
     #[test]
