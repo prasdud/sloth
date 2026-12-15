@@ -6,6 +6,8 @@ import {
   parseJsonlLines,
   validateReview,
 } from "../ai/review";
+import { createAiNoticeGate, providerLabel } from "../ai/privacy";
+import { PrivacyNotice } from "../ai/PrivacyNotice";
 import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { toDomainError } from "../lib/errors";
 import {
@@ -44,6 +46,8 @@ export function ReviewPanel(props: {
   );
   const [prompts] = createResource<Prompts>(() => ai.prompts());
   const [keyStatus] = createResource(() => ai.keyStatus());
+  const [aiSettings] = createResource(() => ai.settings());
+  const notice = createAiNoticeGate();
 
   const [running, setRunning] = createSignal(false);
   const [received, setReceived] = createSignal(0);
@@ -84,6 +88,8 @@ export function ReviewPanel(props: {
       setError("The review prompt could not be loaded.");
       return;
     }
+
+    if (!(await notice.ensure())) return;
 
     if (!beginAiRun("review")) {
       setError(AI_RUN_BUSY);
@@ -325,6 +331,15 @@ export function ReviewPanel(props: {
       <p class="border-t border-line px-3 py-1.5 text-[10px] leading-relaxed text-ink-muted">
         Review never edits your prose. Comments are stored with the page.
       </p>
+
+      <Show when={notice.open()}>
+        <PrivacyNotice
+          provider={providerLabel(aiSettings()?.provider ?? "deepseek")}
+          baseUrl={aiSettings()?.baseUrl ?? "the configured base URL"}
+          onConfirm={() => void notice.confirm()}
+          onCancel={notice.cancel}
+        />
+      </Show>
     </aside>
   );
 }
