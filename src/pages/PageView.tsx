@@ -33,6 +33,7 @@ export function PageView(props: {
   keyRevision: number;
 }) {
   const [focusMode, setFocusMode] = createSignal(false);
+  const [narrow, setNarrow] = createSignal(window.innerWidth < 1000);
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [reviewOpen, setReviewOpen] = createSignal(false);
   const [highlights, setHighlights] = createSignal<string[]>([]);
@@ -72,8 +73,12 @@ export function PageView(props: {
   };
 
   onMount(() => {
+    const updateWidth = () => setNarrow(window.innerWidth < 1000);
+    updateWidth();
+    window.addEventListener("resize", updateWidth);
     window.addEventListener("sloth:review", toggleReview);
     window.addEventListener("sloth:refactor", toggleRefactor);
+    onCleanup(() => window.removeEventListener("resize", updateWidth));
     onCleanup(() => window.removeEventListener("sloth:review", toggleReview));
     onCleanup(() => window.removeEventListener("sloth:refactor", toggleRefactor));
   });
@@ -190,6 +195,25 @@ export function PageView(props: {
         </p>
       </Show>
 
+      <Show when={narrow() && reviewOpen() && props.store.page()}>
+        {(page) => (
+          <details open class="shrink-0">
+            <summary class="cursor-pointer border-b border-line bg-surface/60 px-10 py-1.5 text-[11px] font-medium uppercase tracking-wide text-ink-muted">
+              Review comments
+            </summary>
+            <ReviewPanel
+              pageId={page().id}
+              pageTitle={props.store.title()}
+              docJson={props.store.docJson()}
+              keyRevision={props.keyRevision}
+              inline
+              onHighlights={setHighlights}
+              onClose={() => setReviewOpen(false)}
+            />
+          </details>
+        )}
+      </Show>
+
       <div class="flex min-h-0 flex-1">
         <Show when={props.store.page()}>
           {(page) => (
@@ -255,7 +279,7 @@ export function PageView(props: {
           )}
         </Show>
 
-        <Show when={reviewOpen() && props.store.page()}>
+        <Show when={!narrow() && reviewOpen() && props.store.page()}>
           {(page) => (
             <ReviewPanel
               pageId={page().id}
