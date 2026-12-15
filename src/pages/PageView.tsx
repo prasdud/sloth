@@ -1,9 +1,20 @@
-import { createSignal, onCleanup, onMount, Show } from "solid-js";
+import {
+  createMemo,
+  createResource,
+  createSignal,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 
+import { preconditionReasons } from "../ai/preconditions";
 import { RefactorPanel } from "../ai/RefactorPanel";
 import { ReviewPanel } from "../ai/ReviewPanel";
+import { collectReviewBlocks, countWords } from "../ai/review";
+import { activeAiRun } from "../ai/run";
 
 import { Editor, type EditorApi } from "../editor/Editor";
+import { ai } from "../lib/ipc";
 import { isImeComposing } from "../lib/keyboard";
 import { HistoryPanel } from "./HistoryPanel";
 import type { PagesStore } from "./store";
@@ -16,7 +27,11 @@ const STATE_LABEL: Record<SaveState, string> = {
   error: "Save failed",
 };
 
-export function PageView(props: { store: PagesStore; readOnly: boolean }) {
+export function PageView(props: {
+  store: PagesStore;
+  readOnly: boolean;
+  keyRevision: number;
+}) {
   const [focusMode, setFocusMode] = createSignal(false);
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [reviewOpen, setReviewOpen] = createSignal(false);
@@ -25,14 +40,41 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
   const [flagBlocks, setFlagBlocks] = createSignal<
     Record<string, "core_thesis" | "go_deeper" | "tangent" | "unverified">
   >({});
+  const [keyStatus] = createResource(
+    () => props.keyRevision,
+    () => ai.keyStatus(),
+  );
   let editorApi: EditorApi | undefined;
 
+  const reasons = createMemo(() => {
+    const blocks = collectReviewBlocks(props.store.docJson());
+    return preconditionReasons({
+      keyConfigured: keyStatus.error
+        ? false
+        : keyStatus()
+          ? keyStatus()!.configured
+          : null,
+      blockCount: blocks.length,
+      wordCount: countWords(blocks),
+      activeAiRun: activeAiRun(),
+    });
+  });
+  const reviewReason = () => reasons().review;
+  const refactorReason = () => reasons().refactor;
+
+  const toggleReview = () => {
+    if (reviewReason() !== null) return;
+    setReviewOpen((open) => !open);
+  };
+  const toggleRefactor = () => {
+    if (refactorReason() !== null) return;
+    setRefactorOpen((open) => !open);
+  };
+
   onMount(() => {
-    const toggle = () => setReviewOpen((open) => !open);
-    const toggleRefactor = () => setRefactorOpen((open) => !open);
-    window.addEventListener("sloth:review", toggle);
+    window.addEventListener("sloth:review", toggleReview);
     window.addEventListener("sloth:refactor", toggleRefactor);
-    onCleanup(() => window.removeEventListener("sloth:review", toggle));
+    onCleanup(() => window.removeEventListener("sloth:review", toggleReview));
     onCleanup(() => window.removeEventListener("sloth:refactor", toggleRefactor));
   });
 
@@ -60,25 +102,29 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
         />
 
         <button
-          class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+          class="shrink-0 rounded px-1.5 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-50"
           classList={{
             "bg-accent/15 text-ink": refactorOpen(),
             "text-ink-muted hover:bg-line/60 hover:text-ink": !refactorOpen(),
           }}
-          title="Refactor (⌘⇧F)"
-          onClick={() => setRefactorOpen((open) => !open)}
+          title={refactorReason() ?? "Refactor (⌘⇧F)"}
+          aria-disabled={refactorReason() !== null}
+          disabled={refactorReason() !== null}
+          onClick={toggleRefactor}
         >
           Refactor
         </button>
 
         <button
-          class="shrink-0 rounded px-1.5 py-0.5 text-[11px]"
+          class="shrink-0 rounded px-1.5 py-0.5 text-[11px] disabled:cursor-not-allowed disabled:opacity-50"
           classList={{
             "bg-accent/15 text-ink": reviewOpen(),
             "text-ink-muted hover:bg-line/60 hover:text-ink": !reviewOpen(),
           }}
-          title="Review (⌘⇧R)"
-          onClick={() => setReviewOpen((open) => !open)}
+          title={reviewReason() ?? "Review (⌘⇧R)"}
+          aria-disabled={reviewReason() !== null}
+          disabled={reviewReason() !== null}
+          onClick={toggleReview}
         >
           Review
         </button>
@@ -181,6 +227,7 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
               pageId={page().id}
               pageTitle={props.store.title()}
               docJson={props.store.docJson()}
+              keyRevision={props.keyRevision}
               onClose={() => setRefactorOpen(false)}
               onApply={async (docJson) => {
                 const before = props.store.docJson();
@@ -214,6 +261,7 @@ export function PageView(props: { store: PagesStore; readOnly: boolean }) {
               pageId={page().id}
               pageTitle={props.store.title()}
               docJson={props.store.docJson()}
+              keyRevision={props.keyRevision}
               onHighlights={setHighlights}
               onClose={() => setReviewOpen(false)}
             />
