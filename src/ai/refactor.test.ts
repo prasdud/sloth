@@ -4,6 +4,7 @@ import { isUuidV7 } from "../editor/uuid";
 import {
   applyPlan,
   buildRefactorPayload,
+  isIncompletePlan,
   validatePlan,
   verifyVerbatim,
 } from "./refactor";
@@ -127,6 +128,35 @@ describe("refactor plan validation", () => {
     const everythingCut = { type: "outline", items: [] };
     const allCuts = { type: "cuts", blockIds: [ids.a, ids.b, ids.c, ids.d] };
     expect(validatePlan([everythingCut, allCuts], blocks()).plan).toBeNull();
+  });
+
+  it("classifies incomplete plans", () => {
+    const missingBlock = validatePlan(
+      [
+        {
+          ...outline,
+          items: outline.items.filter(
+            (item) => !(item.kind === "block" && item.blockId === ids.b),
+          ),
+        },
+        cuts,
+      ],
+      blocks(),
+    );
+    expect(isIncompletePlan(missingBlock.errors)).toBe(true);
+
+    expect(isIncompletePlan(validatePlan([cuts], blocks()).errors)).toBe(true);
+    expect(isIncompletePlan(validatePlan([outline], blocks()).errors)).toBe(true);
+
+    const duplicated = {
+      ...outline,
+      items: [...outline.items, { kind: "block", blockId: ids.a }],
+    };
+    expect(isIncompletePlan(validatePlan([duplicated, cuts], blocks()).errors)).toBe(
+      false,
+    );
+    expect(isIncompletePlan(["a line was not an object"])).toBe(false);
+    expect(isIncompletePlan([])).toBe(false);
   });
 });
 

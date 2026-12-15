@@ -207,6 +207,20 @@ export function validatePlan(objects: unknown[], blocks: ReviewBlock[]): PlanVal
   };
 }
 
+/**
+ * True when validation failed because the plan is incomplete (missing outline
+ * or cuts lines, or blocks missing from coverage), which is how a truncated
+ * model response usually shows up.
+ */
+export function isIncompletePlan(errors: string[]): boolean {
+  return errors.some(
+    (error) =>
+      error === "no outline line" ||
+      error === "no cuts line" ||
+      (error.startsWith("block ") && error.endsWith(" is missing from the plan")),
+  );
+}
+
 export interface AppliedPlan {
   docJson: string;
   cutBlocks: string[];

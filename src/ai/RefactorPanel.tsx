@@ -4,6 +4,7 @@ import { createEffect, createResource, createSignal, For, Show } from "solid-js"
 import {
   applyPlan,
   buildRefactorPayload,
+  isIncompletePlan,
   validatePlan,
   verifyVerbatim,
   type RefactorPlan,
@@ -77,6 +78,7 @@ export function RefactorPanel(props: {
       wordCount: countWords(blocks()),
       activeAiRun: activeAiRun(),
     }).refactor;
+  const incomplete = () => plan() === null && isIncompletePlan(errors());
   const labels = () => provisionalLabels(props.docJson);
   const flags = () =>
     (annotations() ?? []).filter(
@@ -296,13 +298,28 @@ export function RefactorPanel(props: {
           </p>
         )}
       </Show>
-      <For each={errors()}>
-        {(message) => (
-          <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
-            {message}
-          </p>
-        )}
-      </For>
+      <Show
+        when={incomplete()}
+        fallback={
+          <For each={errors()}>
+            {(message) => (
+              <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
+                {message}
+              </p>
+            )}
+          </For>
+        }
+      >
+        <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger">
+          The model returned an incomplete plan. Run Refactor again.
+        </p>
+        <details class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">
+          <summary class="cursor-pointer">Details</summary>
+          <For each={errors()}>
+            {(message) => <p class="mt-1 break-words">{message}</p>}
+          </For>
+        </details>
+      </Show>
 
       <div class="min-h-0 flex-1 overflow-y-auto">
         <Show when={labels().length > 0}>
