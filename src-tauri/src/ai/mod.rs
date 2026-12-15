@@ -10,6 +10,7 @@ use tokio_util::sync::CancellationToken;
 
 pub use error::AiError;
 
+pub const DEFAULT_PROVIDER: &str = "deepseek";
 pub const DEFAULT_BASE_URL: &str = "https://api.deepseek.com";
 pub const DEFAULT_MODEL: &str = "deepseek-chat";
 pub const TEMPERATURE: f32 = 0.3;

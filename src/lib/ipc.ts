@@ -261,6 +261,7 @@ export interface AiKeyStatus {
 }
 
 export interface AiSettings {
+  provider: string;
   baseUrl: string;
   model: string;
   keyConfigured: boolean;
