@@ -1,5 +1,5 @@
 use sloth_note_lib::error::AppError;
-use sloth_note_lib::library::annotations::{NewComment, NewFlag};
+use sloth_note_lib::library::annotations::{AnchorUpdate, NewComment, NewFlag};
 use sloth_note_lib::library::Library;
 
 struct Fixture {
@@ -136,6 +136,56 @@ fn an_empty_pass_clears_open_comments() {
         .expect("clear");
 
     assert!(annotations.list(&fixture.page_id).expect("list").is_empty());
+}
+
+#[test]
+fn reanchors_open_comments_after_block_splits() {
+    let fixture = Fixture::new();
+    let annotations = fixture.library.annotations();
+    let saved = annotations
+        .replace_comments(
+            &fixture.page_id,
+            &[NewComment {
+                block_id: "old".into(),
+                role: "weak_claim".into(),
+                reason: "Needs evidence.".into(),
+                quote: "second sentence".into(),
+                prefix: "first. ".into(),
+                suffix: String::new(),
+            }],
+        )
+        .expect("pass");
+
+    let updated = annotations
+        .update_anchors(
+            &fixture.page_id,
+            &[AnchorUpdate {
+                id: saved[0].id.clone(),
+                block_id: "new-block".into(),
+                prefix: String::new(),
+                suffix: String::new(),
+            }],
+        )
+        .expect("reanchor");
+    let comment = updated
+        .into_iter()
+        .find(|entry| entry.id == saved[0].id)
+        .expect("comment");
+    assert_eq!(comment.block_id, "new-block");
+    assert_eq!(comment.quote, "second sentence");
+    assert_eq!(comment.status, "open");
+
+    assert!(annotations
+        .update_anchors(
+            &fixture.page_id,
+            &[AnchorUpdate {
+                id: "missing".into(),
+                block_id: "b".into(),
+                prefix: String::new(),
+                suffix: String::new(),
+            }],
+        )
+        .is_err());
 }
 
 #[test]

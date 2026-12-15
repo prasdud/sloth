@@ -136,14 +136,15 @@ describe("review validation", () => {
     expect(result.rejected).toHaveLength(6);
   });
 
-  it("anchors an inexact quote to the whole block and marks it", () => {
+  it("keeps an inexact quote visible and marks it unanchored", () => {
     const result = validateReview(
       [{ ...valid, quote: "not in the block" }],
       blocks(),
       100,
     );
     expect(result.comments[0]?.unanchored).toBe(true);
-    expect(result.comments[0]?.quote).toBe("");
+    expect(result.comments[0]?.quote).toBe("not in the block");
+    expect(result.comments[0]?.prefix).toBe("");
   });
 
   it("caps comments at 12 per 1,000 words and never above 60", () => {

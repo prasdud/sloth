@@ -1,7 +1,7 @@
 use tauri::State;
 
 use crate::error::Result;
-use crate::ipc::{AnnotationDto, NewCommentDto, NewFlagDto};
+use crate::ipc::{AnchorUpdateDto, AnnotationDto, NewCommentDto, NewFlagDto};
 use crate::state::AppState;
 
 #[tauri::command]
@@ -23,6 +23,19 @@ pub fn annotations_replace(
     let saved = library
         .annotations()
         .replace_comments(&page_id, &comments)?;
+    Ok(saved.into_iter().map(AnnotationDto::from).collect())
+}
+
+/// Persists moved comment anchors after a Refactor split or reorder.
+#[tauri::command]
+pub fn annotations_reanchor(
+    state: State<'_, AppState>,
+    page_id: String,
+    updates: Vec<AnchorUpdateDto>,
+) -> Result<Vec<AnnotationDto>> {
+    let library = state.library()?;
+    let updates: Vec<_> = updates.into_iter().map(Into::into).collect();
+    let saved = library.annotations().update_anchors(&page_id, &updates)?;
     Ok(saved.into_iter().map(AnnotationDto::from).collect())
 }
 

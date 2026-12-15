@@ -172,6 +172,8 @@ export const api = {
     invoke("annotations_list", { pageId }),
   annotationsReplace: (pageId: string, comments: NewComment[]): Promise<Annotation[]> =>
     invoke("annotations_replace", { pageId, comments }),
+  annotationsReanchor: (pageId: string, updates: AnchorUpdate[]): Promise<Annotation[]> =>
+    invoke("annotations_reanchor", { pageId, updates }),
   annotationSetStatus: (id: string, status: AnnotationStatus): Promise<Annotation> =>
     invoke("annotation_set_status", { id, status }),
   flagsReplace: (pageId: string, flags: NewFlag[]): Promise<Annotation[]> =>
@@ -206,6 +208,13 @@ export interface NewFlag {
   blockId: string;
   role: "core_thesis" | "go_deeper" | "tangent" | "unverified";
   reason: string;
+}
+
+export interface AnchorUpdate {
+  id: string;
+  blockId: string;
+  prefix: string;
+  suffix: string;
 }
 
 export interface NewComment {

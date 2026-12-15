@@ -42,6 +42,14 @@ pub struct NewComment {
     pub suffix: String,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AnchorUpdate {
+    pub id: String,
+    pub block_id: String,
+    pub prefix: String,
+    pub suffix: String,
+}
+
 pub struct AnnotationRepository<'a> {
     db: &'a Database,
 }
@@ -164,6 +172,44 @@ impl<'a> AnnotationRepository<'a> {
                 )?;
             }
 
+            list(tx, page_id)
+        })
+    }
+
+    /// Moves open comment anchors after blocks were split or reordered.
+    pub fn update_anchors(
+        &self,
+        page_id: &str,
+        updates: &[AnchorUpdate],
+    ) -> Result<Vec<Annotation>> {
+        for update in updates {
+            if update.id.trim().is_empty() || update.block_id.trim().is_empty() {
+                return Err(AppError::InvalidInput(
+                    "an anchor update needs an annotation id and block id".into(),
+                ));
+            }
+        }
+
+        self.db.with_transaction(|tx| {
+            let now = crate::db::migrations::now_iso8601();
+            for update in updates {
+                let changed = tx.execute(
+                    "UPDATE annotations
+                     SET block_id = ?3, prefix = ?4, suffix = ?5, updated_at = ?6
+                     WHERE id = ?1 AND page_id = ?2 AND kind = 'comment'",
+                    params![
+                        update.id,
+                        page_id,
+                        update.block_id,
+                        update.prefix,
+                        update.suffix,
+                        now
+                    ],
+                )?;
+                if changed == 0 {
+                    return Err(AppError::NotFound);
+                }
+            }
             list(tx, page_id)
         })
     }

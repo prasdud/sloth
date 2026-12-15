@@ -1,4 +1,4 @@
-import { createResource, createSignal, For, Show } from "solid-js";
+import { createEffect, createResource, createSignal, For, Show } from "solid-js";
 
 import {
   buildReviewPayload,
@@ -10,6 +10,7 @@ import {
 } from "../ai/review";
 import { createAiNoticeGate, providerLabel } from "../ai/privacy";
 import { buildAiUnits } from "../ai/segments";
+import { resolveQuoteInText, type CommentAnchor } from "../lib/anchors";
 import { preconditionReasons } from "../ai/preconditions";
 import { PrivacyNotice } from "../ai/PrivacyNotice";
 import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
@@ -22,6 +23,7 @@ import {
   type NewComment,
   type Prompts,
 } from "../lib/ipc";
+import { isImeComposing } from "../lib/keyboard";
 import { Button } from "../ui/Button";
 
 const ROLE_LABEL: Record<string, string> = {
@@ -42,11 +44,34 @@ function CommentCard(props: {
   role: string;
   quote: string;
   reason: string;
+  unanchored?: boolean;
+  onSelect?: () => void;
   onResolve?: () => void;
   onDismiss?: () => void;
 }) {
+  const select = () => props.onSelect?.();
+
   return (
-    <article class="border-b border-line/60 px-3 py-2">
+    <article
+      class="border-b border-line/60 px-3 py-2"
+      classList={{ "cursor-pointer hover:bg-line/30": props.onSelect !== undefined }}
+      role={props.onSelect ? "button" : undefined}
+      tabIndex={props.onSelect ? 0 : undefined}
+      onClick={(event) => {
+        const target = event.target as HTMLElement | null;
+        if (target?.closest("button")) return;
+        select();
+      }}
+      onKeyDown={(event) => {
+        if (!props.onSelect || isImeComposing(event)) return;
+        if (event.key === "Enter" || event.key === " ") {
+          const target = event.target as HTMLElement | null;
+          if (target?.closest("button")) return;
+          event.preventDefault();
+          select();
+        }
+      }}
+    >
       <div class="flex items-center gap-1.5">
         <span
           class="rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide"
@@ -54,6 +79,11 @@ function CommentCard(props: {
         >
           {ROLE_LABEL[props.role] ?? props.role}
         </span>
+        <Show when={props.unanchored}>
+          <span class="rounded bg-warning/15 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-warning">
+            Unanchored
+          </span>
+        </Show>
       </div>
 
       <Show when={props.quote}>
@@ -91,7 +121,8 @@ export function ReviewPanel(props: {
   keyRevision: number;
   inline?: boolean;
   onClose: () => void;
-  onHighlights: (blockIds: string[]) => void;
+  onHighlights: (comments: CommentAnchor[]) => void;
+  onSelectComment?: (comment: CommentAnchor) => void;
 }) {
   const [annotations, { refetch }] = createResource(() =>
     api.annotationsList(props.pageId),
@@ -129,12 +160,33 @@ export function ReviewPanel(props: {
     (annotations() ?? []).filter((annotation) => annotation.status === "open");
   const orphans = () => orphanedComments(open(), blocks().payload.blocks);
 
+  const toAnchor = (annotation: Annotation): CommentAnchor => ({
+    id: annotation.id,
+    blockId: annotation.blockId,
+    quote: annotation.quote,
+    prefix: annotation.prefix,
+    suffix: annotation.suffix,
+  });
+
   const refreshHighlights = (list: Annotation[]) => {
     props.onHighlights(
-      list
-        .filter((annotation) => annotation.status === "open")
-        .map((annotation) => annotation.blockId),
+      list.filter((annotation) => annotation.status === "open").map(toAnchor),
     );
+  };
+
+  createEffect(() => {
+    const list = annotations();
+    if (list) refreshHighlights(list);
+  });
+
+  const blockText = () =>
+    new Map(blocks().payload.blocks.map((block) => [block.blockId, block.text]));
+  const isUnanchored = (annotation: Annotation) => {
+    const quote = annotation.quote.trim();
+    if (quote === "") return false;
+    const text = blockText().get(annotation.blockId);
+    if (text === undefined) return false;
+    return resolveQuoteInText(text, quote, annotation.prefix, annotation.suffix) === null;
   };
 
   const run = async () => {
@@ -222,6 +274,8 @@ export function ReviewPanel(props: {
         role: comment.role,
         reason: comment.reason,
         quote: comment.quote,
+        prefix: comment.prefix,
+        suffix: comment.suffix,
       }));
 
       if (cancelled && comments.length === 0) {
@@ -393,6 +447,8 @@ export function ReviewPanel(props: {
                     role={comment.role}
                     quote={comment.quote}
                     reason={comment.reason}
+                    unanchored={isUnanchored(comment)}
+                    onSelect={() => props.onSelectComment?.(toAnchor(comment))}
                     onResolve={() => void setStatus(comment.id, "resolved")}
                     onDismiss={() => void setStatus(comment.id, "dismissed")}
                   />
@@ -414,6 +470,7 @@ export function ReviewPanel(props: {
                     role={comment.role}
                     quote={comment.quote}
                     reason={comment.reason}
+                    unanchored={comment.unanchored}
                   />
                 )}
               </For>

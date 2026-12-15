@@ -228,11 +228,16 @@ body {
   /* Removes the override so the media query applies again. */
 }
 
-/* Review: blocks with an open comment. Decoration-only, never in the document. */
+/* Review: comment spans. Decoration-only, never in the document. */
 .sloth-prose .has-comment {
-  box-shadow: inset 2px 0 0 var(--color-warning);
-  padding-left: 0.5em;
-  margin-left: -0.5em;
+  background: color-mix(in oklch, var(--color-warning) 14%, transparent);
+  border-bottom: 2px solid var(--color-warning);
+  border-radius: 2px;
+}
+
+.sloth-prose .has-comment.is-active-comment {
+  background: color-mix(in oklch, var(--color-warning) 26%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-warning) 35%, transparent);
 }
 
 /* Provisional AI labels: tinted with a left rule until the user accepts them. */

@@ -75,6 +75,8 @@ const validComment: NewComment = {
   role: "needs_source",
   reason: "No attribution for this figure.",
   quote: "The 40% figure",
+  prefix: "",
+  suffix: " has no source.",
 };
 
 function line(text: string): AiEvent {
@@ -87,7 +89,7 @@ function findButton(root: ParentNode, label: string): HTMLButtonElement | undefi
   );
 }
 
-function mountReview() {
+function mountReview(onSelectComment?: (anchor: unknown) => void) {
   const onClose = vi.fn();
   const onHighlights = vi.fn();
   const root = document.createElement("div");
@@ -101,6 +103,7 @@ function mountReview() {
         keyRevision={1}
         onClose={onClose}
         onHighlights={onHighlights}
+        onSelectComment={onSelectComment}
       />
     ),
     root,
@@ -147,6 +150,8 @@ describe("ReviewPanel run workflow", () => {
             role: comment.role,
             reason: comment.reason,
             quote: comment.quote ?? "",
+            prefix: comment.prefix ?? "",
+            suffix: comment.suffix ?? "",
           }),
         );
         return existing;
@@ -219,8 +224,56 @@ describe("ReviewPanel run workflow", () => {
 
     expect(mocks.api.annotationsReplace).toHaveBeenCalledTimes(1);
     expect(mocks.api.annotationsReplace).toHaveBeenCalledWith(PAGE_ID, [validComment]);
-    expect(view.onHighlights).toHaveBeenCalledWith([BLOCK_ID]);
+    expect(view.onHighlights).toHaveBeenCalledWith([
+      {
+        id: "saved-1",
+        blockId: BLOCK_ID,
+        quote: "The 40% figure",
+        prefix: "",
+        suffix: " has no source.",
+      },
+    ]);
     expect(view.root.textContent).toContain("1 skipped");
+  });
+
+  it("marks a stale quote unanchored and lets the card request scrolling", async () => {
+    existing = [
+      annotation({
+        id: "a1",
+        quote: "sentence that vanished",
+        prefix: "",
+        suffix: "",
+        reason: "Still worth seeing.",
+      }),
+    ];
+    const onSelect = vi.fn();
+    const view = mountReview(onSelect);
+    dispose = view.dispose;
+
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("Still worth seeing.");
+    });
+    expect(view.root.textContent).toContain("Unanchored");
+    expect(view.onHighlights).toHaveBeenCalledWith([
+      {
+        id: "a1",
+        blockId: BLOCK_ID,
+        quote: "sentence that vanished",
+        prefix: "",
+        suffix: "",
+      },
+    ]);
+
+    const card = view.root.querySelector("article");
+    expect(card).toBeTruthy();
+    card?.click();
+    expect(onSelect).toHaveBeenCalledWith({
+      id: "a1",
+      blockId: BLOCK_ID,
+      quote: "sentence that vanished",
+      prefix: "",
+      suffix: "",
+    });
   });
 
   it("keeps existing comments on a failed stream and offers Retry", async () => {
@@ -310,7 +363,15 @@ describe("ReviewPanel run workflow", () => {
 
     expect(mocks.api.annotationsReplace).toHaveBeenCalledTimes(1);
     expect(mocks.api.annotationsReplace).toHaveBeenCalledWith(PAGE_ID, [validComment]);
-    expect(view.onHighlights).toHaveBeenCalledWith([BLOCK_ID]);
+    expect(view.onHighlights).toHaveBeenCalledWith([
+      {
+        id: "saved-1",
+        blockId: BLOCK_ID,
+        quote: "The 40% figure",
+        prefix: "",
+        suffix: " has no source.",
+      },
+    ]);
   });
 
   it("adds no comments when cancelled before any valid comment arrives", async () => {

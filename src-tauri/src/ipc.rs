@@ -1,6 +1,6 @@
 use serde::{Deserialize, Serialize};
 
-use crate::library::annotations::{Annotation, NewComment, NewFlag};
+use crate::library::annotations::{AnchorUpdate, Annotation, NewComment, NewFlag};
 use crate::library::cuts::CutBlock;
 use crate::library::pages::{Page, SaveResult, SearchHit};
 use crate::library::versions::{BlockDiff, Version, VersionSummary};
@@ -312,6 +312,28 @@ impl From<NewCommentDto> for NewComment {
             quote: comment.quote,
             prefix: comment.prefix,
             suffix: comment.suffix,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnchorUpdateDto {
+    pub id: String,
+    pub block_id: String,
+    #[serde(default)]
+    pub prefix: String,
+    #[serde(default)]
+    pub suffix: String,
+}
+
+impl From<AnchorUpdateDto> for AnchorUpdate {
+    fn from(update: AnchorUpdateDto) -> Self {
+        Self {
+            id: update.id,
+            block_id: update.block_id,
+            prefix: update.prefix,
+            suffix: update.suffix,
         }
     }
 }

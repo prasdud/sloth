@@ -14,6 +14,7 @@ import { buildAiUnits, unitsWordCount } from "../ai/segments";
 import { activeAiRun } from "../ai/run";
 
 import { Editor, type EditorApi } from "../editor/Editor";
+import type { CommentAnchor } from "../lib/anchors";
 import { ai } from "../lib/ipc";
 import { isImeComposing } from "../lib/keyboard";
 import { HistoryPanel } from "./HistoryPanel";
@@ -36,7 +37,8 @@ export function PageView(props: {
   const [narrow, setNarrow] = createSignal(window.innerWidth < 1000);
   const [historyOpen, setHistoryOpen] = createSignal(false);
   const [reviewOpen, setReviewOpen] = createSignal(false);
-  const [highlights, setHighlights] = createSignal<string[]>([]);
+  const [commentAnchors, setCommentAnchors] = createSignal<CommentAnchor[]>([]);
+  const [activeCommentId, setActiveCommentId] = createSignal<string | null>(null);
   const [refactorOpen, setRefactorOpen] = createSignal(false);
   const [flagBlocks, setFlagBlocks] = createSignal<
     Record<string, "core_thesis" | "go_deeper" | "tangent" | "unverified">
@@ -214,8 +216,15 @@ export function PageView(props: {
               docJson={props.store.docJson()}
               keyRevision={props.keyRevision}
               inline
-              onHighlights={setHighlights}
-              onClose={() => setReviewOpen(false)}
+              onHighlights={setCommentAnchors}
+              onSelectComment={(anchor) => {
+                setActiveCommentId(anchor.id);
+                editorApi?.scrollToComment(anchor);
+              }}
+              onClose={() => {
+                setReviewOpen(false);
+                setActiveCommentId(null);
+              }}
             />
           </details>
         )}
@@ -230,7 +239,8 @@ export function PageView(props: {
               readOnly={props.readOnly}
               focusMode={focusMode()}
               reloadToken={props.store.reloadToken()}
-              highlightBlocks={highlights()}
+              commentAnchors={commentAnchors()}
+              activeCommentId={activeCommentId()}
               flagBlocks={flagBlocks()}
               onReady={(api) => {
                 editorApi = api;
@@ -293,8 +303,15 @@ export function PageView(props: {
               pageTitle={props.store.title()}
               docJson={props.store.docJson()}
               keyRevision={props.keyRevision}
-              onHighlights={setHighlights}
-              onClose={() => setReviewOpen(false)}
+              onHighlights={setCommentAnchors}
+              onSelectComment={(anchor) => {
+                setActiveCommentId(anchor.id);
+                editorApi?.scrollToComment(anchor);
+              }}
+              onClose={() => {
+                setReviewOpen(false);
+                setActiveCommentId(null);
+              }}
             />
           )}
         </Show>

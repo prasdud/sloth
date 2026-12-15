@@ -1,3 +1,4 @@
+import { anchorQuote } from "../lib/anchors";
 import type { Annotation } from "../lib/ipc";
 
 export const REVIEW_ROLES = [
@@ -30,6 +31,8 @@ export interface ReviewComment {
   role: ReviewRole;
   reason: string;
   quote: string;
+  prefix: string;
+  suffix: string;
   unanchored: boolean;
 }
 
@@ -191,17 +194,18 @@ export function validateReview(
     if (!block) continue;
 
     const rawQuote = typeof candidate["quote"] === "string" ? candidate["quote"] : "";
-    const quote = rawQuote.trim();
-    // An inexact quote is not a reason to lose the comment: anchor to the block
-    // and tell the UI it is unanchored (design §8 Review).
-    const unanchored = quote !== "" && !block.text.includes(quote);
+    // An inexact quote is not a reason to lose the comment: keep the quote text,
+    // anchor to the block, and let the UI mark it unanchored.
+    const anchored = anchorQuote(block.text, rawQuote);
 
     comments.push({
       blockId,
       role: role as ReviewRole,
       reason,
-      quote: unanchored ? "" : quote,
-      unanchored,
+      quote: anchored.quote,
+      prefix: anchored.prefix,
+      suffix: anchored.suffix,
+      unanchored: anchored.unanchored,
     });
   }
 

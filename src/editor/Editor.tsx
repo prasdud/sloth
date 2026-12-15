@@ -11,12 +11,13 @@ import {
 } from "solid-js";
 
 import { ensureBlockIds } from "./blockId";
-import { setCommentHighlights } from "./commentHighlights";
+import { findAnchorRange, findBlockPosition, setCommentHighlights } from "./commentHighlights";
 import { setFlagMarks, type FlagRoles } from "./flagMarks";
 import { acceptLabel, editLabel, rejectLabel } from "./labels";
 import { setFocusMode } from "./focusMode";
 import { buildExtensions, serializeMarkdown } from "./schema";
 import { filterCommands, type SlashCommand } from "./slashCommands";
+import type { CommentAnchor } from "../lib/anchors";
 import { isImeComposing } from "../lib/keyboard";
 
 const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
@@ -37,6 +38,7 @@ export interface EditorApi {
     edit: (blockId: string, text: string) => void;
   };
   scrollTo: (blockId: string) => void;
+  scrollToComment: (anchor: CommentAnchor) => void;
 }
 
 export interface EditorProps {
@@ -45,7 +47,8 @@ export interface EditorProps {
   readOnly: boolean;
   focusMode: boolean;
   reloadToken: number;
-  highlightBlocks: string[];
+  commentAnchors: CommentAnchor[];
+  activeCommentId: string | null;
   flagBlocks: FlagRoles;
   onChange: (docJson: string, markdown: string) => void;
   onReady?: (api: EditorApi) => void;
@@ -244,18 +247,9 @@ export function Editor(props: EditorProps) {
       },
       scrollTo: (blockId) => {
         if (!instance) return;
-        let target: number | null = null;
-        instance.state.doc.descendants((node, pos) => {
-          if (target !== null) return false;
-          if (node.attrs["blockId"] === blockId) {
-            target = pos;
-            return false;
-          }
-          return true;
-        });
+        const target = findBlockPosition(instance.state.doc, blockId);
         if (target === null) return;
 
-        const position = target;
         instance
           .chain()
           .focus()
@@ -263,13 +257,39 @@ export function Editor(props: EditorProps) {
             tr.setSelection(
               // eslint-disable-next-line @typescript-eslint/no-explicit-any
               (instance as any).state.selection.constructor.near(
-                tr.doc.resolve(position),
+                tr.doc.resolve(target),
               ),
             );
             tr.scrollIntoView();
             return true;
           })
           .run();
+      },
+      scrollToComment: (anchor) => {
+        if (!instance) return;
+        const view = instance.view;
+        const range = findAnchorRange(instance.state.doc, anchor);
+        if (range) {
+          if (range.wholeBlock) {
+            const element = view.nodeDOM(range.from);
+            if (element instanceof HTMLElement) {
+              element.scrollIntoView({ block: "center" });
+              return;
+            }
+          }
+          const clamped = Math.max(0, Math.min(range.from, instance.state.doc.content.size));
+          const dom = view.domAtPos(clamped);
+          const element =
+            dom.node.nodeType === 3
+              ? (dom.node.parentElement ?? null)
+              : (dom.node as HTMLElement | null);
+          element?.scrollIntoView({ block: "center" });
+          return;
+        }
+        const blockPos = findBlockPosition(instance.state.doc, anchor.blockId);
+        if (blockPos === null) return;
+        const element = view.nodeDOM(blockPos);
+        if (element instanceof HTMLElement) element.scrollIntoView({ block: "center" });
       },
     });
   });
@@ -312,8 +332,9 @@ export function Editor(props: EditorProps) {
   });
 
   createEffect(() => {
-    const blocks = props.highlightBlocks;
-    if (instance) setCommentHighlights(instance, blocks);
+    const anchors = props.commentAnchors;
+    const activeId = props.activeCommentId;
+    if (instance) setCommentHighlights(instance, anchors, activeId);
   });
 
   createEffect(() => {

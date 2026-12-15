@@ -73,6 +73,7 @@ pub fn run() {
             commands::versions::version_diff,
             commands::review::annotations_list,
             commands::review::annotations_replace,
+            commands::review::annotations_reanchor,
             commands::review::annotation_set_status,
             commands::review::flags_replace,
             commands::backup::backup_now,
