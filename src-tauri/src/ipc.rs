@@ -171,6 +171,7 @@ pub struct AiKeyStatus {
 #[derive(Debug, Clone, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AiSettingsDto {
+    pub provider: String,
     pub base_url: String,
     pub model: String,
     pub key_configured: bool,

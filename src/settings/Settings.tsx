@@ -32,6 +32,10 @@ const TABS: Array<{ id: Tab; label: string }> = [
   { id: "about", label: "About" },
 ];
 
+const PROVIDERS: Array<{ id: string; label: string }> = [
+  { id: "deepseek", label: "DeepSeek" },
+];
+
 export function Settings(props: {
   health: LibraryHealth;
   version: string;
@@ -180,6 +184,19 @@ function ProviderTab() {
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
 
+  const providerKnown = () => {
+    const current = settings();
+    return !current || PROVIDERS.some((item) => item.id === current.provider);
+  };
+
+  const providerOptions = () => {
+    const current = settings()?.provider;
+    if (current && !PROVIDERS.some((item) => item.id === current)) {
+      return [...PROVIDERS, { id: current, label: `Unknown (${current})` }];
+    }
+    return PROVIDERS;
+  };
+
   createEffect(() => {
     const current = settings();
     if (current && !loadedDefaults()) {
@@ -290,6 +307,25 @@ function ProviderTab() {
             Save key
           </Button>
         </div>
+      </Field>
+
+      <Show when={!providerKnown()}>
+        <p class="mb-3 text-[11px] text-danger">
+          Unknown AI provider “{settings()?.provider}”. AI actions are disabled. Select a
+          valid provider; saving these settings resets it to DeepSeek.
+        </p>
+      </Show>
+
+      <Field label="Provider" hint="DeepSeek is the only provider in this version.">
+        <select
+          class="w-full rounded border border-line bg-canvas px-2 py-1 text-[11px] outline-none disabled:opacity-60"
+          disabled
+          value={settings()?.provider ?? PROVIDERS[0]?.id ?? "deepseek"}
+        >
+          <For each={providerOptions()}>
+            {(item) => <option value={item.id}>{item.label}</option>}
+          </For>
+        </select>
       </Field>
 
       <div class="mb-3 grid grid-cols-2 gap-2">

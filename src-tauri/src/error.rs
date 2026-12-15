@@ -35,6 +35,9 @@ pub enum AppError {
 
     #[error("{0}")]
     Ai(String),
+
+    #[error("unknown AI provider \"{0}\"; select a valid provider in Settings")]
+    UnknownProvider(String),
 }
 
 pub type Result<T> = result::Result<T, AppError>;
@@ -52,6 +55,7 @@ impl AppError {
             Self::InvalidInput(_) => "invalid_input",
             Self::Keychain(_) => "keychain",
             Self::Ai(_) => "ai",
+            Self::UnknownProvider(_) => "unknown_provider",
         }
     }
 }
