@@ -8,6 +8,8 @@ import {
   verifyVerbatim,
   type RefactorPlan,
 } from "../ai/refactor";
+import { createAiNoticeGate, providerLabel } from "../ai/privacy";
+import { PrivacyNotice } from "../ai/PrivacyNotice";
 import { collectReviewBlocks, parseJsonlLines } from "../ai/review";
 import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { provisionalLabels } from "../editor/labels";
@@ -48,6 +50,8 @@ export function RefactorPanel(props: {
   );
   const [prompts] = createResource<{ refactor: PromptSettings }>(() => ai.prompts());
   const [keyStatus] = createResource(() => ai.keyStatus());
+  const [aiSettings] = createResource(() => ai.settings());
+  const notice = createAiNoticeGate();
 
   const [plan, setPlan] = createSignal<RefactorPlan | null>(null);
   const [errors, setErrors] = createSignal<string[]>([]);
@@ -101,6 +105,8 @@ export function RefactorPanel(props: {
       setErrors(["The refactor prompt could not be loaded."]);
       return;
     }
+
+    if (!(await notice.ensure())) return;
 
     if (!beginAiRun("refactor")) {
       setErrors([AI_RUN_BUSY]);
@@ -449,6 +455,15 @@ export function RefactorPanel(props: {
       <p class="border-t border-line px-3 py-1.5 text-[10px] leading-relaxed text-ink-muted">
         Refactor only moves, cuts and labels your blocks. It never writes prose.
       </p>
+
+      <Show when={notice.open()}>
+        <PrivacyNotice
+          provider={providerLabel(aiSettings()?.provider ?? "deepseek")}
+          baseUrl={aiSettings()?.baseUrl ?? "the configured base URL"}
+          onConfirm={() => void notice.confirm()}
+          onCancel={notice.cancel}
+        />
+      </Show>
     </aside>
   );
 }
