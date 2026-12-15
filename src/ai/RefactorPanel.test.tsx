@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 
+import { isUuidV7 } from "../editor/uuid";
 import type { AiEvent, ChatRequest, Prompts } from "../lib/ipc";
 import { RefactorPanel } from "./RefactorPanel";
 
@@ -14,6 +15,7 @@ const mocks = vi.hoisted(() => ({
     versionCreate: vi.fn(),
     cutsCreate: vi.fn(),
     flagsReplace: vi.fn(),
+    annotationsReanchor: vi.fn(),
     cutRestore: vi.fn(),
     cutsExport: vi.fn(),
   },
@@ -62,7 +64,7 @@ function findButton(root: ParentNode, label: string): HTMLButtonElement | undefi
   );
 }
 
-function mountRefactor() {
+function mountRefactor(docJson: string = doc()) {
   const onClose = vi.fn();
   const onApply = vi.fn(async () => true);
   const onInsertBlock = vi.fn();
@@ -80,7 +82,7 @@ function mountRefactor() {
       <RefactorPanel
         pageId={PAGE_ID}
         pageTitle="Draft"
-        docJson={doc()}
+        docJson={docJson}
         keyRevision={1}
         onClose={onClose}
         onApply={onApply}
@@ -111,18 +113,19 @@ async function clickRun(root: ParentNode) {
   button.click();
 }
 
+const unit = (id: string, index = 0) => `${id}:${index}`;
 const outline = {
   type: "outline",
   items: [
     { kind: "label", text: "Opening", level: 2 },
-    { kind: "block", blockId: ids.a },
-    { kind: "block", blockId: ids.b },
+    { kind: "paragraph", unitIds: [unit(ids.a)] },
+    { kind: "paragraph", unitIds: [unit(ids.b)] },
   ],
 };
-const cuts = { type: "cuts", blockIds: [] };
+const cuts = { type: "cuts", unitIds: [] };
 const flag = {
   type: "flag",
-  blockId: ids.b,
+  unitId: unit(ids.b),
   role: "tangent",
   reason: "Wanders off topic.",
 };
@@ -139,6 +142,7 @@ describe("RefactorPanel run workflow", () => {
     mocks.api.versionCreate.mockReset().mockResolvedValue({ id: "version-1" });
     mocks.api.cutsCreate.mockReset().mockResolvedValue([]);
     mocks.api.flagsReplace.mockReset().mockResolvedValue([]);
+    mocks.api.annotationsReanchor.mockReset().mockResolvedValue([]);
     mocks.api.cutRestore.mockReset();
     mocks.api.cutsExport.mockReset();
     mocks.ai.stream.mockReset();
@@ -179,7 +183,7 @@ describe("RefactorPanel run workflow", () => {
     await clickRun(view.root);
 
     await vi.waitFor(() => {
-      expect(view.root.textContent).toContain("Plan ready: 2 blocks kept, 0 cut.");
+      expect(view.root.textContent).toContain("Plan ready: 2 segments kept, 0 cut.");
     });
 
     expect(view.root.textContent).toContain("Proposed outline");
@@ -192,7 +196,7 @@ describe("RefactorPanel run workflow", () => {
   });
 
   it("shows the incomplete-plan summary and no plan for truncated output", async () => {
-    const truncatedCuts = `{"type":"cuts","blockIds":["${ids.b}"`;
+    const truncatedCuts = `{"type":"cuts","unitIds":["${unit(ids.b)}"`;
     mocks.ai.stream.mockImplementationOnce(
       async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
         onEvent({ type: "started" });
@@ -201,7 +205,7 @@ describe("RefactorPanel run workflow", () => {
           line(
             JSON.stringify({
               type: "outline",
-              items: [{ kind: "block", blockId: ids.a }],
+              items: [{ kind: "paragraph", unitIds: [unit(ids.a)] }],
             }),
           ),
         );
@@ -255,9 +259,9 @@ describe("RefactorPanel run workflow", () => {
   it("snapshots as ai_apply and links cuts to that snapshot on apply", async () => {
     const keptOnly = {
       type: "outline",
-      items: [{ kind: "block", blockId: ids.a }],
+      items: [{ kind: "paragraph", unitIds: [unit(ids.a)] }],
     };
-    const cutOne = { type: "cuts", blockIds: [ids.b] };
+    const cutOne = { type: "cuts", unitIds: [unit(ids.b)] };
     mocks.ai.stream.mockImplementationOnce(
       async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
         onEvent({ type: "started" });
@@ -320,5 +324,88 @@ describe("RefactorPanel run workflow", () => {
     expect(view.root.textContent).not.toContain("The model returned an incomplete plan.");
     expect(view.root.textContent).not.toContain("Proposed outline");
     expect(findButton(view.root, "Apply plan")).toBeUndefined();
+  });
+  it("re-anchors comments on moved sentences and maps flags after apply", async () => {
+    const splitDoc = JSON.stringify({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { blockId: ids.a },
+          content: [{ type: "text", text: "First sentence. Second sentence." }],
+        },
+      ],
+    });
+    mocks.api.annotationsList.mockResolvedValue([
+      {
+        id: "comment-1",
+        pageId: PAGE_ID,
+        blockId: ids.a,
+        kind: "comment",
+        role: "weak_claim",
+        reason: "Check this.",
+        quote: "Second sentence.",
+        prefix: "First sentence. ",
+        suffix: "",
+        status: "open",
+        createdAt: "2026-12-05T00:00:00Z",
+        updatedAt: "2026-12-05T00:00:00Z",
+      },
+    ]);
+    mocks.ai.stream.mockImplementationOnce(
+      async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
+        onEvent({ type: "started" });
+        onEvent(
+          line(
+            JSON.stringify({
+              type: "outline",
+              items: [
+                { kind: "paragraph", unitIds: [unit(ids.a, 1)] },
+                { kind: "paragraph", unitIds: [unit(ids.a, 0)] },
+              ],
+            }),
+          ),
+        );
+        onEvent(line(JSON.stringify({ type: "cuts", unitIds: [] })));
+        onEvent(
+          line(
+            JSON.stringify({
+              type: "flag",
+              unitId: unit(ids.a, 0),
+              role: "core_thesis",
+              reason: "Opening claim.",
+            }),
+          ),
+        );
+        onEvent({ type: "finished" });
+      },
+    );
+
+    const view = mountRefactor(splitDoc);
+    dispose = view.dispose;
+    await clickRun(view.root);
+    const applyButton = await vi.waitFor(() => {
+      const candidate = findButton(view.root, "Apply plan");
+      expect(candidate).toBeTruthy();
+      return candidate!;
+    });
+    applyButton.click();
+
+    await vi.waitFor(() => {
+      expect(mocks.api.annotationsReanchor).toHaveBeenCalled();
+    });
+    const updates = mocks.api.annotationsReanchor.mock.calls[0]?.[1];
+    expect(updates).toHaveLength(1);
+    expect(updates?.[0]).toMatchObject({ id: "comment-1", blockId: ids.a });
+    const flagCall = mocks.api.flagsReplace.mock.calls[0];
+    expect(flagCall?.[0]).toBe(PAGE_ID);
+    const flags = flagCall?.[1] as Array<Record<string, unknown>>;
+    expect(flags).toHaveLength(1);
+    expect(flags[0]).toMatchObject({
+      role: "core_thesis",
+      reason: "Opening claim.",
+    });
+    expect(flags[0]?.blockId).not.toBe(ids.a);
+    expect(isUuidV7(flags[0]?.blockId)).toBe(true);
   });
 });

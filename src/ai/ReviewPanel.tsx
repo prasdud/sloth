@@ -1,4 +1,4 @@
-import { createEffect, createResource, createSignal, For, Show } from "solid-js";
+import { createEffect, createMemo, createResource, createSignal, For, Show } from "solid-js";
 
 import {
   buildReviewPayload,
@@ -179,8 +179,10 @@ export function ReviewPanel(props: {
     if (list) refreshHighlights(list);
   });
 
-  const blockText = () =>
-    new Map(blocks().payload.blocks.map((block) => [block.blockId, block.text]));
+  const blockText = createMemo(
+    () =>
+      new Map(blocks().payload.blocks.map((block) => [block.blockId, block.text])),
+  );
   const isUnanchored = (annotation: Annotation) => {
     const quote = annotation.quote.trim();
     if (quote === "") return false;

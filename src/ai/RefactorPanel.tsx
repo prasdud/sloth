@@ -6,13 +6,15 @@ import {
   buildRefactorPayload,
   isIncompletePlan,
   validatePlan,
-  verifyVerbatim,
+  verifyPlanVerbatim,
+  type OutlineItem,
   type RefactorPlan,
 } from "../ai/refactor";
 import { createAiNoticeGate, providerLabel } from "../ai/privacy";
 import { preconditionReasons } from "../ai/preconditions";
 import { PrivacyNotice } from "../ai/PrivacyNotice";
 import { collectReviewBlocks, parseJsonlLines } from "../ai/review";
+import { reanchorAnchor } from "../lib/anchors";
 import { buildAiUnits, unitsWordCount } from "../ai/segments";
 import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { provisionalLabels } from "../editor/labels";
@@ -68,8 +70,8 @@ export function RefactorPanel(props: {
   const [note, setNote] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
 
-  const blocks = () => collectReviewBlocks(props.docJson);
   const units = () => buildAiUnits(props.docJson);
+  const unitMap = () => new Map(units().map((unit) => [unit.unitId, unit] as const));
   const runReason = () =>
     preconditionReasons({
       keyConfigured: keyStatus.error
@@ -102,8 +104,55 @@ export function RefactorPanel(props: {
     if (annotations()) publishFlags();
   });
 
-  const blockText = (blockId: string) =>
-    blocks().find((block) => block.blockId === blockId)?.text ?? "(missing block)";
+  const unitText = (unitId: string) =>
+    unitMap().get(unitId)?.text.trim() ?? "(missing unit)";
+  const groupText = (unitIds: string[]) => unitIds.map(unitText).join(" ");
+
+  const keptOrder = (current: RefactorPlan) =>
+    current.outline.flatMap((item) =>
+      item.kind === "paragraph"
+        ? item.unitIds
+        : item.kind === "block"
+          ? [item.unitId]
+          : [],
+    );
+  const reordered = (current: RefactorPlan) => {
+    const kept = new Set(keptOrder(current));
+    const source = units()
+      .filter((unit) => kept.has(unit.unitId))
+      .map((unit) => unit.unitId);
+    return keptOrder(current).join("\u0000") !== source.join("\u0000");
+  };
+  const groupBadge = (current: RefactorPlan, item: OutlineItem): string | null => {
+    if (item.kind !== "paragraph") return null;
+    const entries = item.unitIds
+      .map((unitId) => unitMap().get(unitId))
+      .filter((unit): unit is NonNullable<typeof unit> => unit !== undefined);
+    if (entries.length === 0) return null;
+    const blockId = entries[0]!.blockId;
+    if (entries.some((unit) => unit.blockId !== blockId)) return "Regrouped";
+    const sourceUnits = units().filter(
+      (unit) => unit.blockId === blockId && unit.type === "paragraph" && !unit.atomic,
+    );
+    const indexes = item.unitIds.map((unitId) =>
+      sourceUnits.findIndex((unit) => unit.unitId === unitId),
+    );
+    const consecutive = indexes.every(
+      (index, position) =>
+        index >= 0 && (position === 0 || index === indexes[position - 1]! + 1),
+    );
+    if (!consecutive) return "Moved";
+    const groupsWithBlock = current.outline.filter(
+      (entry) =>
+        entry.kind === "paragraph" &&
+        entry.unitIds.some((unitId) => unitMap().get(unitId)?.blockId === blockId),
+    ).length;
+    const cutFromBlock = current.cuts.some(
+      (unitId) => unitMap().get(unitId)?.blockId === blockId,
+    );
+    if (groupsWithBlock > 1 || cutFromBlock) return "Split";
+    return null;
+  };
 
   const run = async () => {
     setNote(null);
@@ -181,13 +230,21 @@ export function RefactorPanel(props: {
       objects = objects.concat(tail.objects);
       rejected = rejected.concat(tail.rejected);
 
-      const validation = validatePlan(objects, built.blocks);
+      const validation = validatePlan(objects, built.units);
       setErrors([...validation.errors, ...rejected.map((line) => line.reason)]);
       setPlan(validation.plan);
       if (validation.plan) {
-        setNote(
-          `Plan ready: ${validation.plan.outline.filter((item) => item.kind === "block").length} blocks kept, ${validation.plan.cuts.length} cut.`,
+        const kept = validation.plan.outline.reduce(
+          (count, item) =>
+            count +
+            (item.kind === "paragraph"
+              ? item.unitIds.length
+              : item.kind === "block"
+                ? 1
+                : 0),
+          0,
         );
+        setNote(`Plan ready: ${kept} segments kept, ${validation.plan.cuts.length} cut.`);
       }
     } catch (caught) {
       if (cancelled) {
@@ -214,7 +271,7 @@ export function RefactorPanel(props: {
       const snapshot = await api.versionCreate(props.pageId, "ai_apply");
 
       const applied = applyPlan(props.docJson, current);
-      const check = verifyVerbatim(props.docJson, applied.docJson);
+      const check = verifyPlanVerbatim(props.docJson, applied.docJson, current);
       if (!check.ok) {
         throw new Error("the plan would rewrite text; refusing to apply");
       }
@@ -230,7 +287,33 @@ export function RefactorPanel(props: {
       if (applied.cutBlocks.length > 0) {
         await api.cutsCreate(props.pageId, applied.cutBlocks, snapshot.id);
       }
-      await api.flagsReplace(props.pageId, current.flags);
+      await api.flagsReplace(props.pageId, applied.flags);
+
+      const existing = annotations() ?? (await api.annotationsList(props.pageId));
+      const openComments = existing.filter(
+        (annotation) => annotation.kind === "comment" && annotation.status === "open",
+      );
+      const appliedBlocks = collectReviewBlocks(applied.docJson);
+      const updates = [];
+      for (const annotation of openComments) {
+        const next = reanchorAnchor(appliedBlocks, {
+          blockId: annotation.blockId,
+          quote: annotation.quote,
+          prefix: annotation.prefix,
+          suffix: annotation.suffix,
+        });
+        if (
+          next &&
+          (next.blockId !== annotation.blockId ||
+            next.prefix !== annotation.prefix ||
+            next.suffix !== annotation.suffix)
+        ) {
+          updates.push({ id: annotation.id, ...next });
+        }
+      }
+      if (updates.length > 0) {
+        await api.annotationsReanchor(props.pageId, updates);
+      }
 
       setPlan(null);
       setNote("Applied. ⌘Z undoes it; cuts are in the pile below.");
@@ -412,9 +495,16 @@ export function RefactorPanel(props: {
         <Show when={plan()}>
           {(current) => (
             <div class="border-b border-line px-3 py-2">
-              <p class="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-                Proposed outline
-              </p>
+              <div class="mb-1 flex items-center gap-1.5">
+                <p class="text-[10px] font-medium uppercase tracking-wide text-ink-muted">
+                  Proposed outline
+                </p>
+                <Show when={reordered(current())}>
+                  <span class="rounded bg-accent/15 px-1 py-0.5 text-[9px] font-medium uppercase text-accent">
+                    Reordered
+                  </span>
+                </Show>
+              </div>
               <ol class="space-y-1">
                 <For each={current().outline}>
                   {(item) => (
@@ -422,9 +512,54 @@ export function RefactorPanel(props: {
                       <Show
                         when={item.kind === "label"}
                         fallback={
-                          <p class="truncate text-[11px] text-ink-muted">
-                            {blockText(item.kind === "block" ? item.blockId : "")}
-                          </p>
+                          <Show
+                            when={item.kind === "paragraph"}
+                            fallback={
+                              <div class="text-[11px] text-ink-muted">
+                                <span class="truncate">
+                                  {item.kind === "block" ? unitText(item.unitId) : ""}
+                                </span>
+                                <span class="ml-1 text-[9px] uppercase text-ink-muted">
+                                  Block
+                                </span>
+                              </div>
+                            }
+                          >
+                            <details class="rounded border border-line/60 px-1.5 py-1">
+                              <summary class="cursor-pointer text-[11px] text-ink-muted">
+                                <span class="mr-1">
+                                  {item.kind === "paragraph"
+                                    ? groupText(item.unitIds)
+                                    : ""}
+                                </span>
+                                <Show
+                                  when={
+                                    item.kind === "paragraph" &&
+                                    groupBadge(current(), item)
+                                  }
+                                >
+                                  {(badge) => (
+                                    <span class="ml-1 rounded bg-line/70 px-1 py-0.5 text-[9px] uppercase text-ink-muted">
+                                      {badge()}
+                                    </span>
+                                  )}
+                                </Show>
+                              </summary>
+                              <ul class="mt-1 space-y-0.5 border-l border-line pl-2">
+                                <Show when={item.kind === "paragraph" ? item : null}>
+                                  {(paragraph) => (
+                                    <For each={paragraph().unitIds}>
+                                      {(unitId) => (
+                                        <li class="text-[10px] leading-relaxed text-ink-muted">
+                                          {unitText(unitId)}
+                                        </li>
+                                      )}
+                                    </For>
+                                  )}
+                                </Show>
+                              </ul>
+                            </details>
+                          </Show>
                         }
                       >
                         <p
@@ -462,10 +597,8 @@ export function RefactorPanel(props: {
                   To cut ({current().cuts.length})
                 </p>
                 <For each={current().cuts}>
-                  {(blockId) => (
-                    <p class="truncate text-[10px] text-ink-muted">
-                      {blockText(blockId)}
-                    </p>
+                  {(unitId) => (
+                    <p class="truncate text-[10px] text-ink-muted">{unitText(unitId)}</p>
                   )}
                 </For>
               </Show>
@@ -479,7 +612,7 @@ export function RefactorPanel(props: {
                 Apply plan
               </Button>
               <p class="mt-1 text-[10px] text-ink-muted">
-                Saves a version first. Kept blocks are checked word-for-word.
+                Saves a version first. Kept segments are checked word-for-word.
               </p>
             </div>
           )}

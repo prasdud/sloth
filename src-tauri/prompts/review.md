@@ -30,8 +30,10 @@ Rules:
 
 - `blockId` must be copied exactly from the input. Never invent one.
 - `role` is one of `inaccurate`, `off_topic`, `needs_source`, `weak_claim`.
-- `quote` is an exact substring of that block's text, or `""` to comment on the
-  whole block. Never paraphrase the quote.
+- `quote` is an exact substring (prefer one sentence) of that block's text, or
+  `""` to comment on the whole block. Never paraphrase the quote.
+- Emit one comment line per problem; several comments may reference the same
+  block when they quote different sentences.
 - `reason` is one line, 1–160 characters, concrete and specific. Say what is
   wrong, not how to fix it in prose.
 - At most 12 comments per 1,000 words, never more than 60.
