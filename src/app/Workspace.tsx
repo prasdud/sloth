@@ -6,6 +6,8 @@ import { isImeComposing } from "../lib/keyboard";
 import { toDomainError } from "../lib/errors";
 import { Button } from "../ui/Button";
 import { Dialog, DialogActions } from "../ui/Dialog";
+import { EmptyState } from "../ui/Panel";
+import { Icon } from "../ui/Icon";
 import { api } from "../lib/ipc";
 import { PageView } from "../pages/PageView";
 import { QuickSwitcher } from "../pages/QuickSwitcher";
@@ -13,6 +15,8 @@ import { Sidebar } from "../pages/Sidebar";
 import { createPagesStore } from "../pages/store";
 import { moveTargets } from "../pages/tree";
 import { Settings } from "../settings/Settings";
+import { DeleteStrategyOptions } from "./DeleteStrategyOptions";
+import { WorkspaceTitlebar } from "./WorkspaceTitlebar";
 
 export function Workspace(props: { health: LibraryHealth }) {
   const store = createPagesStore();
@@ -27,14 +31,6 @@ export function Workspace(props: { health: LibraryHealth }) {
 
   onMount(() => {
     void (async () => {
-      // Theme is a per-user preference; apply it before the first paint of
-      // content so light/dark does not flash.
-      try {
-        const theme = await api.settingsGet("ui.theme");
-        if (theme) document.documentElement.dataset["theme"] = theme;
-      } catch {
-        // Cosmetic only.
-      }
       // Make today's backup after the workspace is interactive, not during
       // launch: the window is already usable by the time this runs.
       void api.backupEnsure().catch(() => {
@@ -157,24 +153,14 @@ export function Workspace(props: { health: LibraryHealth }) {
 
   return (
     <div class="flex h-full flex-col">
-      <div class="titlebar-drag h-7 shrink-0" aria-hidden="true" />
+      <WorkspaceTitlebar
+        sidebarOpen={sidebarOpen()}
+        onToggleSidebar={() => setSidebarOpen((open) => !open)}
+        onSearch={() => setSwitcherOpen(true)}
+      />
 
       <div class="flex min-h-0 flex-1">
-        <Show
-          when={sidebarOpen()}
-          fallback={
-            <div class="flex w-10 shrink-0 flex-col items-center border-r border-line py-2">
-              <button
-                class="rounded p-1 text-xs text-ink-muted hover:bg-line/60 hover:text-ink"
-                onClick={() => setSidebarOpen(true)}
-                title="Show sidebar (⌘\\)"
-                aria-label="Show sidebar"
-              >
-                »
-              </button>
-            </div>
-          }
-        >
+        <Show when={sidebarOpen()}>
           <Sidebar
             store={store}
             onQuickSwitcher={() => setSwitcherOpen(true)}
@@ -187,24 +173,26 @@ export function Workspace(props: { health: LibraryHealth }) {
         </Show>
 
         <main class="flex min-w-0 flex-1 flex-col">
-          <div class="titlebar-drag h-10 shrink-0" />
-
           <Show
             when={store.page()}
             fallback={
-              <div class="flex flex-1 flex-col items-center justify-center px-10 text-center">
-                <h1 class="text-lg font-semibold tracking-tight">Nothing open</h1>
-                <p class="mt-1 max-w-sm text-xs leading-relaxed text-ink-muted">
-                  Pick a page in the sidebar, or start a new one. Everything stays on this
-                  Mac.
-                </p>
-                <div class="mt-4 flex gap-2">
-                  <Button variant="solid" onClick={() => void store.createPage(null)}>
-                    New page
-                  </Button>
-                  <Button onClick={() => setSwitcherOpen(true)}>Search (⌘K)</Button>
-                </div>
-              </div>
+              <EmptyState
+                class="flex-1 justify-center"
+                title="Nothing open"
+                description="Pick a page in the sidebar, or start a new one. Everything stays on this Mac."
+                actions={
+                  <>
+                    <Button variant="solid" onClick={() => void store.createPage(null)}>
+                      <Icon name="plus" size={14} />
+                      New page
+                    </Button>
+                    <Button onClick={() => setSwitcherOpen(true)}>
+                      <Icon name="search" size={14} />
+                      Search (⌘K)
+                    </Button>
+                  </>
+                }
+              />
             }
           >
             <PageView
@@ -240,24 +228,7 @@ export function Workspace(props: { health: LibraryHealth }) {
             onClose={() => setPendingDelete(null)}
           >
             <Show when={hasChildren()}>
-              <div
-                class="space-y-2"
-                role="radiogroup"
-                aria-label="What happens to child pages?"
-              >
-                <StrategyOption
-                  label="Move child pages up"
-                  description="Children stay in the tree, one level higher."
-                  selected={strategy() === "move_children_up"}
-                  onSelect={() => setStrategy("move_children_up")}
-                />
-                <StrategyOption
-                  label="Delete the page and its children"
-                  description="The whole subtree moves to the trash together."
-                  selected={strategy() === "delete_subtree"}
-                  onSelect={() => setStrategy("delete_subtree")}
-                />
-              </div>
+              <DeleteStrategyOptions strategy={strategy()} onChange={setStrategy} />
             </Show>
 
             <DialogActions>
@@ -270,28 +241,5 @@ export function Workspace(props: { health: LibraryHealth }) {
         )}
       </Show>
     </div>
-  );
-}
-
-function StrategyOption(props: {
-  label: string;
-  description: string;
-  selected: boolean;
-  onSelect: () => void;
-}) {
-  return (
-    <button
-      class="block w-full rounded-md border px-3 py-2 text-left"
-      classList={{
-        "border-accent bg-accent/8": props.selected,
-        "border-line hover:bg-line/40": !props.selected,
-      }}
-      onClick={props.onSelect}
-      role="radio"
-      aria-checked={props.selected}
-    >
-      <span class="block text-xs font-medium">{props.label}</span>
-      <span class="mt-0.5 block text-[11px] text-ink-muted">{props.description}</span>
-    </button>
   );
 }
