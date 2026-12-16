@@ -1,0 +1,187 @@
+/* Editor surface and decoration-only AI treatments. */
+.sloth-prose {
+  max-width: 72ch;
+  margin: 0 auto;
+  outline: none;
+  font-size: 16px;
+  line-height: 1.75;
+  overflow-wrap: break-word;
+}
+
+.sloth-prose > * + * {
+  margin-top: 0.7em;
+}
+
+.sloth-prose h1 {
+  font-size: 1.5rem;
+  font-weight: 650;
+  letter-spacing: -0.015em;
+}
+
+.sloth-prose h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.sloth-prose h3 {
+  font-size: 1.05rem;
+  font-weight: 650;
+}
+
+.sloth-prose ul,
+.sloth-prose ol {
+  padding-left: 1.4em;
+}
+
+.sloth-prose ul {
+  list-style: disc;
+}
+.sloth-prose ol {
+  list-style: decimal;
+}
+
+.sloth-prose blockquote {
+  border-left: 2px solid var(--color-line);
+  padding-left: 0.9em;
+  color: var(--color-ink-muted);
+}
+
+.sloth-prose pre {
+  background: color-mix(in oklch, var(--color-line) 40%, transparent);
+  border-radius: 0.5rem;
+  padding: 0.8em 1em;
+  font-family: var(--font-mono);
+  font-size: 0.85em;
+  overflow-x: auto;
+}
+
+.sloth-prose code {
+  font-family: var(--font-mono);
+  font-size: 0.88em;
+}
+
+.sloth-prose :not(pre) > code {
+  background: color-mix(in oklch, var(--color-line) 50%, transparent);
+  border-radius: 0.25rem;
+  padding: 0.1em 0.3em;
+}
+
+.sloth-prose a {
+  color: var(--color-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.sloth-prose hr {
+  border: none;
+  border-top: 1px solid var(--color-line);
+  margin: 1.4em 0;
+}
+
+.sloth-prose table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: 0.92em;
+}
+
+.sloth-prose th,
+.sloth-prose td {
+  border: 1px solid var(--color-line);
+  padding: 0.4em 0.65em;
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.sloth-prose th {
+  background: color-mix(in oklch, var(--color-line) 30%, transparent);
+  font-weight: 600;
+}
+
+.sloth-prose p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: var(--color-ink-muted);
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+
+.focus-mode .sloth-prose > * {
+  opacity: 0.32;
+  transition: opacity 120ms ease-out;
+}
+
+.focus-mode .sloth-prose > .is-active-block {
+  opacity: 1;
+}
+
+.drag-handle {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.5rem;
+  height: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: grab;
+  opacity: 0;
+  transition:
+    opacity 120ms ease-out,
+    background-color 120ms ease-out;
+}
+
+.sloth-prose:hover .drag-handle,
+.drag-handle:focus-visible {
+  opacity: 0.75;
+}
+.drag-handle:hover {
+  background: var(--color-line);
+  opacity: 1;
+}
+.drag-handle:active {
+  cursor: grabbing;
+}
+
+.sloth-prose .ProseMirror-selectednode {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+.sloth-prose .has-comment {
+  background: color-mix(in oklch, var(--color-warning) 12%, transparent);
+  border-bottom: 1px solid color-mix(in oklch, var(--color-warning) 70%, transparent);
+  border-radius: 2px;
+}
+
+.sloth-prose .has-comment.is-active-comment {
+  background: color-mix(in oklch, var(--color-warning) 22%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-warning) 28%, transparent);
+}
+
+.sloth-prose [data-source="ai"][data-provisional="true"] {
+  color: var(--color-ink);
+  border-left: 2px solid var(--color-accent);
+  padding-left: 0.55em;
+  background: color-mix(in oklch, var(--color-accent) 7%, transparent);
+  border-radius: 0 0.3rem 0.3rem 0;
+}
+
+.sloth-prose .has-flag {
+  box-shadow: inset 2px 0 0 var(--color-ink-muted);
+  padding-left: 0.55em;
+}
+
+.sloth-prose .flag-core_thesis {
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+.sloth-prose .flag-go_deeper {
+  box-shadow: inset 2px 0 0 var(--color-warning);
+}
+.sloth-prose .flag-unverified {
+  box-shadow: inset 2px 0 0 var(--color-danger);
+}
