@@ -408,4 +408,79 @@ describe("RefactorPanel run workflow", () => {
     expect(flags[0]?.blockId).not.toBe(ids.a);
     expect(isUuidV7(flags[0]?.blockId)).toBe(true);
   });
+
+  it("shows an initial empty state and Loading… while cuts load", async () => {
+    let release!: (value: unknown[]) => void;
+    const gate = new Promise<unknown[]>((resolve) => {
+      release = resolve;
+    });
+    mocks.api.cutsList.mockImplementationOnce(() => gate);
+    const view = mountRefactor();
+    dispose = view.dispose;
+    expect(view.root.textContent).toContain("Preview a refactor");
+    expect(view.root.textContent).toContain("never writes prose");
+    expect(view.root.textContent).toContain("Loading…");
+    expect(view.root.textContent).not.toContain("Nothing cut yet.");
+    release([]);
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("Nothing cut yet.");
+    });
+    expect(view.root.textContent).not.toContain("Loading…");
+  });
+
+  it("lets cut items expand to full text and colours flags by role", async () => {
+    const longTail = "second paragraph ".repeat(20).trim();
+    const longDoc = JSON.stringify({
+      type: "doc",
+      content: [
+        {
+          type: "paragraph",
+          attrs: { blockId: ids.a },
+          content: [{ type: "text", text: "first paragraph" }],
+        },
+        {
+          type: "paragraph",
+          attrs: { blockId: ids.b },
+          content: [{ type: "text", text: longTail }],
+        },
+      ],
+    });
+    mocks.ai.stream.mockImplementationOnce(
+      async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
+        onEvent({ type: "started" });
+        onEvent(line(JSON.stringify(flag)));
+        onEvent(
+          line(
+            JSON.stringify({
+              type: "outline",
+              items: [{ kind: "paragraph", unitIds: [unit(ids.a)] }],
+            }),
+          ),
+        );
+        onEvent(line(JSON.stringify({ type: "cuts", unitIds: [unit(ids.b)] })));
+        onEvent({ type: "finished" });
+      },
+    );
+    const view = mountRefactor(longDoc);
+    dispose = view.dispose;
+    await clickRun(view.root);
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("To cut (1)");
+    });
+    const cutDetails = Array.from(view.root.querySelectorAll("details")).find((details) =>
+      details.querySelector("summary")?.textContent?.includes("second paragraph"),
+    );
+    expect(cutDetails).toBeTruthy();
+    expect(cutDetails?.textContent).toContain(longTail);
+    expect(cutDetails?.querySelector("summary")?.textContent?.length).toBeLessThan(
+      longTail.length,
+    );
+    const tangent = Array.from(view.root.querySelectorAll("p")).find((element) =>
+      element.textContent?.includes("Tangent:"),
+    );
+    expect(tangent?.className).toContain("border-ink-muted");
+    expect(tangent?.textContent).not.toContain(
+      "second paragraph second paragraph second paragraph second paragraph second paragraph second paragraph second paragraph second paragraph second paragraph second paragraph second paragraph",
+    );
+  });
 });

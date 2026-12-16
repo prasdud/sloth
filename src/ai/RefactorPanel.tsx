@@ -22,12 +22,29 @@ import { toDomainError } from "../lib/errors";
 import { ai, api, type PromptSettings } from "../lib/ipc";
 import { isImeComposing } from "../lib/keyboard";
 import { Button } from "../ui/Button";
+import { EmptyState, PanelHeader, PanelSection } from "../ui/Panel";
+import { Notice } from "../ui/Notice";
+import { countLabel, LoadingLine, Spinner } from "../ai/AiFeedback";
 
 const ROLE_LABEL: Record<string, string> = {
   core_thesis: "Core thesis",
   go_deeper: "Go deeper",
   tangent: "Tangent",
   unverified: "Unverified",
+};
+
+const FLAG_BORDER: Record<string, string> = {
+  core_thesis: "border-accent",
+  go_deeper: "border-warning",
+  unverified: "border-danger",
+  tangent: "border-ink-muted",
+};
+
+const FLAG_TEXT: Record<string, string> = {
+  core_thesis: "text-accent",
+  go_deeper: "text-warning",
+  unverified: "text-danger",
+  tangent: "text-ink-muted",
 };
 
 export function RefactorPanel(props: {
@@ -89,6 +106,8 @@ export function RefactorPanel(props: {
     (annotations() ?? []).filter(
       (annotation) => annotation.kind === "flag" && annotation.status === "open",
     );
+  const loadingCuts = () => cuts.loading && cuts() === undefined;
+  const loadingAnnotations = () => annotations.loading && annotations() === undefined;
 
   const publishFlags = () => {
     const marks: Record<string, "core_thesis" | "go_deeper" | "tangent" | "unverified"> =
@@ -107,6 +126,10 @@ export function RefactorPanel(props: {
   const unitText = (unitId: string) =>
     unitMap().get(unitId)?.text.trim() ?? "(missing unit)";
   const groupText = (unitIds: string[]) => unitIds.map(unitText).join(" ");
+  const previewText = (text: string, max = 140) => {
+    const flat = text.replace(/\s+/g, " ").trim();
+    return flat.length > max ? `${flat.slice(0, max).trimEnd()}…` : flat;
+  };
 
   const keptOrder = (current: RefactorPlan) =>
     current.outline.flatMap((item) =>
@@ -197,12 +220,12 @@ export function RefactorPanel(props: {
         { system: systemPrompt, payload: JSON.stringify(built.payload) },
         (event) => {
           if (event.type === "line") {
-            setReceived((count) => count + 1);
             buffer += `${event.line}\n`;
             const parsed = parseJsonlLines(buffer);
             objects = objects.concat(parsed.objects);
             rejected = rejected.concat(parsed.rejected);
             buffer = parsed.rest;
+            setReceived(objects.length);
           } else if (event.type === "failed") {
             const message = toDomainError({
               code: event.code,
@@ -352,21 +375,21 @@ export function RefactorPanel(props: {
     }
   };
 
+  const noteVariant = () => {
+    const value = note() ?? "";
+    return value.startsWith("Plan ready") || value.startsWith("Applied")
+      ? ("success" as const)
+      : ("neutral" as const);
+  };
+
   return (
     <aside
-      class="flex w-80 shrink-0 flex-col border-l border-line bg-surface/60"
+      class="panel-enter flex w-80 min-w-60 max-w-[min(480px,100%)] shrink-0 resize-x flex-col overflow-hidden border-l border-line bg-surface/60"
       aria-label="Refactor"
     >
-      <div class="flex items-center justify-between border-b border-line px-3 py-2">
-        <span class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-          Refactor
-        </span>
-        <Button variant="ghost" onClick={props.onClose}>
-          Close
-        </Button>
-      </div>
+      <PanelHeader title="Refactor" onClose={props.onClose} />
 
-      <div class="flex items-center gap-2 border-b border-line px-3 py-2">
+      <div class="flex flex-wrap items-center gap-2 px-4 py-2.5">
         <Button
           variant="solid"
           disabled={running() || runReason() !== null}
@@ -379,82 +402,109 @@ export function RefactorPanel(props: {
           <Button variant="ghost" onClick={() => void ai.cancel()}>
             Cancel
           </Button>
-          <span class="text-[10px] text-ink-muted" role="status" aria-live="polite">
-            {received()} lines
+          <span
+            class="flex min-w-0 items-center gap-1.5 text-[11px] leading-relaxed text-ink-muted"
+            role="status"
+            aria-live="polite"
+          >
+            <Spinner class="text-accent" />
+            <span class="truncate">
+              {received() > 0
+                ? `${countLabel(received(), "item")} received`
+                : "Listening for a plan…"}
+            </span>
           </span>
         </Show>
       </div>
 
       <Show when={!running() && runReason()}>
         {(message) => (
-          <p class="border-b border-line px-3 py-1.5 text-[10px] text-warning">
-            {message()}
-          </p>
+          <div class="px-3 pb-2">
+            <Notice variant="warning" class="rounded-lg border">
+              {message()}
+            </Notice>
+          </div>
         )}
       </Show>
+
       <Show when={note()}>
         {(message) => (
-          <p
-            class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted"
-            role="status"
-            aria-live="polite"
-          >
-            {message()}
-          </p>
+          <div class="px-3 pb-2">
+            <Notice variant={noteVariant()} class="rounded-lg border">
+              {message()}
+            </Notice>
+          </div>
         )}
       </Show>
+
       <Show
         when={incomplete()}
         fallback={
           <Show when={errors().length > 0 || failed()}>
-            <div class="flex items-start justify-between gap-2 border-b border-line px-3 py-1.5">
-              <div class="min-w-0 space-y-1">
-                <For each={errors()}>
-                  {(message) => (
-                    <p class="break-words text-[10px] text-danger" role="alert">
-                      {message}
-                    </p>
-                  )}
-                </For>
-              </div>
-              <Show when={failed()}>
-                <Button
-                  variant="ghost"
-                  disabled={running() || runReason() !== null}
-                  onClick={() => void run()}
-                >
-                  Retry
-                </Button>
-              </Show>
+            <div class="px-3 pb-2">
+              <Notice
+                variant="danger"
+                class="rounded-lg border"
+                action={
+                  <Show when={failed()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={running() || runReason() !== null}
+                      onClick={() => void run()}
+                    >
+                      Retry
+                    </Button>
+                  </Show>
+                }
+              >
+                <div class="space-y-1">
+                  <For each={errors()}>
+                    {(message) => <p class="break-words">{message}</p>}
+                  </For>
+                </div>
+              </Notice>
             </div>
           </Show>
         }
       >
-        <p class="border-b border-line px-3 py-1.5 text-[10px] text-danger" role="alert">
-          The model returned an incomplete plan. Run Refactor again.
-        </p>
-        <details class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted">
-          <summary class="cursor-pointer">Details</summary>
-          <For each={errors()}>
-            {(message) => <p class="mt-1 break-words">{message}</p>}
-          </For>
-        </details>
+        <div class="px-3 pb-2">
+          <Notice
+            variant="danger"
+            class="rounded-lg border"
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={running() || runReason() !== null}
+                onClick={() => void run()}
+              >
+                Retry
+              </Button>
+            }
+          >
+            The model returned an incomplete plan. Run Refactor again.
+          </Notice>
+          <details class="mt-1.5 rounded-lg border border-line/70 bg-canvas/50 px-3 py-2 text-xs text-ink-muted">
+            <summary class="cursor-pointer text-[11px] font-medium">Details</summary>
+            <For each={errors()}>
+              {(message) => <p class="mt-1 break-words leading-relaxed">{message}</p>}
+            </For>
+          </details>
+        </div>
       </Show>
 
       <div class="min-h-0 flex-1 overflow-y-auto">
         <Show when={labels().length > 0}>
-          <div class="border-b border-line px-3 py-2">
-            <p class="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-              AI labels to review
-            </p>
-            <p class="mb-2 text-[10px] leading-relaxed text-ink-muted">
+          <PanelSection title="AI labels to review">
+            <p class="mb-2.5 text-xs leading-relaxed text-ink-muted">
               Accept keeps the heading. Editing makes it your text. Reject deletes it.
             </p>
             <For each={labels()}>
               {(label) => (
-                <div class="mb-1.5 rounded border border-accent/40 bg-accent/5 p-1.5">
+                <div class="mb-2 rounded-lg border border-accent/40 bg-accent/5 p-2">
                   <input
-                    class="w-full rounded border border-line bg-canvas px-1.5 py-0.5 text-[11px] outline-none focus:border-accent"
+                    class="w-full rounded-md border border-line bg-canvas px-2 py-1 text-[13px] outline-none focus:border-accent"
                     value={label.text}
                     aria-label={`Edit AI label: ${label.text}`}
                     onKeyDown={(event) => {
@@ -470,16 +520,18 @@ export function RefactorPanel(props: {
                       }
                     }}
                   />
-                  <div class="mt-1 flex gap-1">
+                  <div class="mt-1.5 flex items-center gap-1">
                     <button
-                      class="rounded px-1.5 py-0.5 text-[10px] text-accent hover:bg-accent/10"
+                      type="button"
+                      class="rounded-md px-2 py-1 text-[11px] font-medium text-accent transition-colors hover:bg-accent/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
                       onClick={() => props.labelActions.accept(label.blockId)}
                       aria-label={`Accept AI label: ${label.text}`}
                     >
                       Accept
                     </button>
                     <button
-                      class="rounded px-1.5 py-0.5 text-[10px] text-danger hover:bg-danger/10"
+                      type="button"
+                      class="rounded-md px-2 py-1 text-[11px] font-medium text-danger transition-colors hover:bg-danger/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-danger"
                       onClick={() => props.labelActions.reject(label.blockId)}
                       aria-label={`Reject AI label: ${label.text}`}
                     >
@@ -489,90 +541,117 @@ export function RefactorPanel(props: {
                 </div>
               )}
             </For>
+          </PanelSection>
+        </Show>
+
+        <Show when={running() && plan() === null}>
+          <div
+            class="flex flex-col items-center gap-2 px-4 py-8 text-center text-xs leading-relaxed text-ink-muted"
+            role="status"
+            aria-live="polite"
+          >
+            <Spinner class="text-accent" />
+            <p>
+              {received() > 0
+                ? `${countLabel(received(), "item")} received`
+                : "Listening for a plan…"}
+            </p>
           </div>
+        </Show>
+
+        <Show when={plan() === null && !running() && !incomplete()}>
+          <EmptyState
+            title={failed() ? "No plan yet" : "Preview a refactor"}
+            description="Run Refactor to see a proposed outline, flags, and a cut pile before anything changes. It only moves, cuts, and labels your blocks — it never writes prose."
+          />
         </Show>
 
         <Show when={plan()}>
           {(current) => (
-            <div class="border-b border-line px-3 py-2">
-              <div class="mb-1 flex items-center gap-1.5">
-                <p class="text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-                  Proposed outline
-                </p>
+            <PanelSection
+              title="Proposed outline"
+              actions={
                 <Show when={reordered(current())}>
-                  <span class="rounded bg-accent/15 px-1 py-0.5 text-[9px] font-medium uppercase text-accent">
+                  <span class="rounded-full bg-accent/15 px-2 py-0.5 text-[11px] font-medium text-accent">
                     Reordered
                   </span>
                 </Show>
-              </div>
-              <ol class="space-y-1">
+              }
+            >
+              <ol class="space-y-1.5">
                 <For each={current().outline}>
                   {(item) => (
                     <li>
-                      <Show
-                        when={item.kind === "label"}
-                        fallback={
-                          <Show
-                            when={item.kind === "paragraph"}
-                            fallback={
-                              <div class="text-[11px] text-ink-muted">
-                                <span class="truncate">
-                                  {item.kind === "block" ? unitText(item.unitId) : ""}
-                                </span>
-                                <span class="ml-1 text-[9px] uppercase text-ink-muted">
-                                  Block
-                                </span>
-                              </div>
+                      <Show when={item.kind === "label"}>
+                        <div
+                          class="border-l-2 border-accent pl-2.5"
+                          classList={{
+                            "ml-4": item.kind === "label" && item.level === 3,
+                          }}
+                        >
+                          <p
+                            class={
+                              item.kind === "label" && item.level === 3
+                                ? "text-xs leading-snug font-medium text-ink"
+                                : "text-[13px] leading-snug font-semibold text-ink"
                             }
                           >
-                            <details class="rounded border border-line/60 px-1.5 py-1">
-                              <summary class="cursor-pointer text-[11px] text-ink-muted">
-                                <span class="mr-1">
-                                  {item.kind === "paragraph"
-                                    ? groupText(item.unitIds)
-                                    : ""}
+                            {item.kind === "label" ? item.text : ""}
+                            <span class="ml-1.5 rounded bg-accent/10 px-1.5 py-0.5 text-[10px] font-medium text-accent">
+                              H{item.kind === "label" ? item.level : ""} · AI label
+                            </span>
+                          </p>
+                        </div>
+                      </Show>
+
+                      <Show when={item.kind === "paragraph" ? item : null}>
+                        {(paragraph) => (
+                          <details class="rounded-lg border border-line/70 bg-surface/60 px-2.5 py-2">
+                            <summary class="cursor-pointer">
+                              <div class="flex items-start gap-2">
+                                <span class="line-clamp-2 min-w-0 flex-1 text-xs leading-relaxed text-ink-muted">
+                                  {previewText(groupText(paragraph().unitIds))}
                                 </span>
-                                <Show
-                                  when={
-                                    item.kind === "paragraph" &&
-                                    groupBadge(current(), item)
-                                  }
-                                >
+                                <Show when={groupBadge(current(), item)}>
                                   {(badge) => (
-                                    <span class="ml-1 rounded bg-line/70 px-1 py-0.5 text-[9px] uppercase text-ink-muted">
+                                    <span class="shrink-0 rounded-full bg-line/80 px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
                                       {badge()}
                                     </span>
                                   )}
                                 </Show>
-                              </summary>
-                              <ul class="mt-1 space-y-0.5 border-l border-line pl-2">
-                                <Show when={item.kind === "paragraph" ? item : null}>
-                                  {(paragraph) => (
-                                    <For each={paragraph().unitIds}>
-                                      {(unitId) => (
-                                        <li class="text-[10px] leading-relaxed text-ink-muted">
-                                          {unitText(unitId)}
-                                        </li>
-                                      )}
-                                    </For>
-                                  )}
-                                </Show>
-                              </ul>
-                            </details>
-                          </Show>
-                        }
-                      >
-                        <p
-                          class="border-l-2 border-accent pl-1.5 text-[11px] font-semibold"
-                          classList={{
-                            "ml-2": item.kind === "label" && item.level === 3,
-                          }}
-                        >
-                          {item.kind === "label" ? item.text : ""}
-                          <span class="ml-1 text-[9px] font-normal uppercase text-ink-muted">
-                            AI label
-                          </span>
-                        </p>
+                              </div>
+                            </summary>
+                            <ul class="mt-2 space-y-1 border-l border-line pl-2.5">
+                              <For each={paragraph().unitIds}>
+                                {(unitId) => (
+                                  <li class="text-xs leading-relaxed text-ink-muted">
+                                    {unitText(unitId)}
+                                  </li>
+                                )}
+                              </For>
+                            </ul>
+                          </details>
+                        )}
+                      </Show>
+
+                      <Show when={item.kind === "block" ? item : null}>
+                        {(block) => (
+                          <details class="rounded-lg border border-line/70 bg-surface/60 px-2.5 py-2">
+                            <summary class="cursor-pointer">
+                              <div class="flex items-start gap-2">
+                                <span class="line-clamp-2 min-w-0 flex-1 text-xs leading-relaxed text-ink-muted">
+                                  {previewText(unitText(block().unitId))}
+                                </span>
+                                <span class="shrink-0 rounded-full bg-line/80 px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
+                                  Block
+                                </span>
+                              </div>
+                            </summary>
+                            <p class="mt-2 border-l border-line pl-2.5 text-xs leading-relaxed text-ink-muted">
+                              {unitText(block().unitId)}
+                            </p>
+                          </details>
+                        )}
                       </Show>
                     </li>
                   )}
@@ -580,105 +659,144 @@ export function RefactorPanel(props: {
               </ol>
 
               <Show when={current().flags.length > 0}>
-                <p class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-                  Flags ({current().flags.length})
-                </p>
-                <For each={current().flags}>
-                  {(flag) => (
-                    <p class="text-[10px] text-ink-muted">
-                      {ROLE_LABEL[flag.role] ?? flag.role}: {flag.reason}
-                    </p>
-                  )}
-                </For>
+                <div class="mt-3">
+                  <h4 class="mb-1.5 text-[11px] font-semibold text-ink-muted">
+                    Flags ({current().flags.length})
+                  </h4>
+                  <div class="space-y-1.5">
+                    <For each={current().flags}>
+                      {(flag) => (
+                        <p
+                          class={`border-l-2 pl-2.5 text-xs leading-relaxed text-ink-muted ${FLAG_BORDER[flag.role] ?? "border-ink-muted"}`}
+                        >
+                          <span
+                            class={`font-medium ${FLAG_TEXT[flag.role] ?? "text-ink-muted"}`}
+                          >
+                            {ROLE_LABEL[flag.role] ?? flag.role}:
+                          </span>{" "}
+                          {flag.reason}
+                        </p>
+                      )}
+                    </For>
+                  </div>
+                </div>
               </Show>
 
               <Show when={current().cuts.length > 0}>
-                <p class="mb-1 mt-3 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-                  To cut ({current().cuts.length})
-                </p>
-                <For each={current().cuts}>
-                  {(unitId) => (
-                    <p class="truncate text-[10px] text-ink-muted">{unitText(unitId)}</p>
-                  )}
-                </For>
+                <div class="mt-3">
+                  <h4 class="mb-1.5 text-[11px] font-semibold text-ink-muted">
+                    To cut ({current().cuts.length})
+                  </h4>
+                  <div class="space-y-1.5">
+                    <For each={current().cuts}>
+                      {(unitId) => (
+                        <details class="rounded-lg border border-line/70 bg-surface/60 px-2.5 py-2">
+                          <summary class="cursor-pointer">
+                            <span class="line-clamp-2 block text-xs leading-relaxed text-ink-muted">
+                              {previewText(unitText(unitId))}
+                            </span>
+                          </summary>
+                          <p class="mt-2 border-l border-line pl-2.5 text-xs leading-relaxed text-ink-muted">
+                            {unitText(unitId)}
+                          </p>
+                        </details>
+                      )}
+                    </For>
+                  </div>
+                </div>
               </Show>
-
-              <Button
-                variant="solid"
-                class="mt-3 w-full"
-                disabled={busy()}
-                onClick={() => void apply()}
-              >
-                Apply plan
-              </Button>
-              <p class="mt-1 text-[10px] text-ink-muted">
-                Saves a version first. Kept segments are checked word-for-word.
-              </p>
-            </div>
+            </PanelSection>
           )}
         </Show>
 
+        <Show when={loadingAnnotations()}>
+          <PanelSection title="Flags in the gutter">
+            <LoadingLine label="Loading…" />
+          </PanelSection>
+        </Show>
+
         <Show when={flags().length > 0}>
-          <div class="border-b border-line px-3 py-2">
-            <p class="mb-1 text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-              Flags in the gutter ({flags().length})
-            </p>
+          <PanelSection title={`Flags in the gutter (${flags().length})`}>
             <For each={flags()}>
               {(flag) => (
                 <button
-                  class="mt-1 block w-full border-l-2 border-accent pl-1.5 text-left text-[10px] text-ink-muted hover:text-ink"
+                  type="button"
+                  class={`mt-1 block w-full border-l-2 pl-2.5 text-left text-xs leading-relaxed text-ink-muted transition-colors hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${FLAG_BORDER[flag.role] ?? "border-ink-muted"}`}
                   onClick={() => props.onScrollToBlock(flag.blockId)}
                   title="Jump to the flagged block"
                 >
-                  <span class="font-medium">{ROLE_LABEL[flag.role] ?? flag.role}:</span>{" "}
+                  <span class={`font-medium ${FLAG_TEXT[flag.role] ?? "text-ink-muted"}`}>
+                    {ROLE_LABEL[flag.role] ?? flag.role}:
+                  </span>{" "}
                   {flag.reason}
                 </button>
               )}
             </For>
-          </div>
+          </PanelSection>
         </Show>
 
-        <div class="px-3 py-2">
-          <div class="flex items-center justify-between">
-            <p class="text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-              Cut pile ({cuts()?.length ?? 0})
-            </p>
+        <PanelSection
+          title={`Cut pile (${cuts()?.length ?? 0})`}
+          actions={
             <Show when={(cuts()?.length ?? 0) > 0}>
-              <button
-                class="text-[10px] text-ink-muted hover:text-ink"
+              <Button
+                variant="ghost"
+                size="sm"
                 onClick={() => void exportCuts()}
                 aria-label="Export cut pile"
               >
                 Export
-              </button>
+              </Button>
             </Show>
-          </div>
-
+          }
+        >
           <Show
-            when={(cuts()?.length ?? 0) > 0}
-            fallback={<p class="mt-1 text-[10px] text-ink-muted">Nothing cut yet.</p>}
+            when={loadingCuts()}
+            fallback={
+              <Show
+                when={(cuts()?.length ?? 0) > 0}
+                fallback={
+                  <p class="text-xs leading-relaxed text-ink-muted">Nothing cut yet.</p>
+                }
+              >
+                <For each={cuts()}>
+                  {(cut) => (
+                    <div class="mt-2 border-l-2 border-line pl-2.5">
+                      <p class="text-[13px] leading-relaxed text-ink-muted">{cut.text}</p>
+                      <button
+                        type="button"
+                        class="mt-1 rounded-md px-1.5 py-0.5 text-[11px] font-medium text-accent transition-colors hover:bg-accent/10 disabled:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
+                        disabled={busy()}
+                        onClick={() => void restoreCut(cut.id)}
+                      >
+                        Restore
+                      </button>
+                    </div>
+                  )}
+                </For>
+              </Show>
+            }
           >
-            <For each={cuts()}>
-              {(cut) => (
-                <div class="mt-1.5 border-l-2 border-line pl-2">
-                  <p class="text-[11px] leading-relaxed text-ink-muted">{cut.text}</p>
-                  <button
-                    class="mt-0.5 text-[10px] text-accent hover:underline"
-                    disabled={busy()}
-                    onClick={() => void restoreCut(cut.id)}
-                  >
-                    Restore
-                  </button>
-                </div>
-              )}
-            </For>
+            <LoadingLine label="Loading…" />
           </Show>
-        </div>
+        </PanelSection>
       </div>
 
-      <p class="border-t border-line px-3 py-1.5 text-[10px] leading-relaxed text-ink-muted">
-        Refactor only moves, cuts and labels your blocks. It never writes prose.
-      </p>
+      <Show when={plan()}>
+        <div class="shrink-0 border-t border-line bg-surface/95 px-4 py-3">
+          <Button
+            variant="solid"
+            class="w-full"
+            disabled={busy()}
+            onClick={() => void apply()}
+          >
+            {busy() ? "Applying…" : "Apply plan"}
+          </Button>
+          <p class="mt-1.5 text-center text-[11px] leading-relaxed text-ink-muted">
+            Saves a version first. Kept segments are checked word-for-word.
+          </p>
+        </div>
+      </Show>
 
       <Show when={notice.open()}>
         <PrivacyNotice
