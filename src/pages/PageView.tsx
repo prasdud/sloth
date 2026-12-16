@@ -1,4 +1,5 @@
 import {
+  createEffect,
   createMemo,
   createResource,
   createSignal,
@@ -52,6 +53,7 @@ export function PageView(props: {
 }) {
   const [focusMode, setFocusMode] = createSignal(false);
   const [compact, setCompact] = createSignal(false);
+  const [panelWidth, setPanelWidth] = createSignal(0);
   const [activePanel, setActivePanel] = createSignal<ActivePanel | null>(null);
   const [commentAnchors, setCommentAnchors] = createSignal<CommentAnchor[]>([]);
   const [activeCommentId, setActiveCommentId] = createSignal<string | null>(null);
@@ -64,6 +66,7 @@ export function PageView(props: {
   );
   let editorApi: EditorApi | undefined;
   let containerRef: HTMLDivElement | undefined;
+  let panelRef: HTMLDivElement | undefined;
 
   const reasons = createMemo(() => {
     const units = buildAiUnits(props.store.docJson());
@@ -127,7 +130,30 @@ export function PageView(props: {
     onCleanup(() => window.removeEventListener("sloth:refactor", toggleRefactor));
   });
 
+  // Keep the title column aligned with the writing column when a wide side
+  // panel is open, including while the user resizes that panel.
+  createEffect(() => {
+    const open = activePanel();
+    const element = panelRef;
+    if (!open || compact() || !element) {
+      setPanelWidth(0);
+      return;
+    }
+
+    const update = (width: number) => setPanelWidth(Math.max(0, Math.round(width)));
+    update(element.getBoundingClientRect().width || element.clientWidth);
+    if (typeof ResizeObserver === "undefined") return;
+
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) update(entry.contentRect.width || element.clientWidth);
+    });
+    observer.observe(element);
+    onCleanup(() => observer.disconnect());
+  });
+
   const gutter = () => (compact() ? "px-5" : "px-10");
+  const titleOffset = () => ({ "margin-right": `${panelWidth()}px` });
 
   const panelButtonClass = (open: boolean) =>
     open ? "!border-accent/40 !bg-accent/10 !text-ink" : "";
@@ -142,7 +168,7 @@ export function PageView(props: {
       }}
       class="relative flex min-h-0 flex-1 flex-col"
     >
-      <header class={`panel-enter shrink-0 ${gutter()} pb-3 pt-4`}>
+      <header class={`panel-enter shrink-0 ${gutter()} pb-3 pt-4`} style={titleOffset()}>
         <div class="mx-auto flex w-full max-w-[72ch] flex-wrap items-center gap-x-3 gap-y-2 text-base">
           <input
             class="min-w-[12rem] flex-1 basis-56 bg-transparent text-2xl font-semibold leading-tight tracking-tight outline-none placeholder:text-ink-muted/60 disabled:cursor-default"
@@ -225,7 +251,7 @@ export function PageView(props: {
       </header>
 
       <Show when={error() || props.readOnly}>
-        <div class={`shrink-0 pt-3 ${gutter()}`}>
+        <div class={`shrink-0 pt-3 ${gutter()}`} style={titleOffset()}>
           <div class="mx-auto w-full max-w-[72ch] space-y-2 text-base">
             <Show when={error()}>
               {(domain) => (
@@ -299,6 +325,9 @@ export function PageView(props: {
             <Show when={props.store.page()}>
               {(page) => (
                 <div
+                  ref={(element) => {
+                    panelRef = element;
+                  }}
                   class="panel-enter flex min-h-0"
                   classList={{
                     "absolute inset-y-0 right-0 z-20 w-[min(22rem,90%)] min-w-0 border-l border-line bg-surface shadow-2xl [&>aside]:h-full [&>aside]:w-full [&>aside]:border-l-0":
