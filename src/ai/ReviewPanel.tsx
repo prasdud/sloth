@@ -30,8 +30,11 @@ import {
   type NewComment,
   type Prompts,
 } from "../lib/ipc";
-import { isImeComposing } from "../lib/keyboard";
 import { Button } from "../ui/Button";
+import { Dialog, DialogActions } from "../ui/Dialog";
+import { EmptyState, PanelHeader, PanelSection } from "../ui/Panel";
+import { Notice } from "../ui/Notice";
+import { countLabel, LoadingLine, Spinner } from "../ai/AiFeedback";
 
 const ROLE_LABEL: Record<string, string> = {
   inaccurate: "Inaccurate",
@@ -44,7 +47,7 @@ const ROLE_STYLE: Record<string, string> = {
   inaccurate: "bg-danger/15 text-danger",
   off_topic: "bg-warning/15 text-warning",
   needs_source: "bg-accent/15 text-accent",
-  weak_claim: "bg-line text-ink-muted",
+  weak_claim: "bg-line/80 text-ink-muted",
 };
 
 function CommentCard(props: {
@@ -52,65 +55,66 @@ function CommentCard(props: {
   quote: string;
   reason: string;
   unanchored?: boolean;
+  selected?: boolean;
   onSelect?: () => void;
   onResolve?: () => void;
   onDismiss?: () => void;
 }) {
-  const select = () => props.onSelect?.();
+  const body = () => (
+    <>
+      <Show when={props.quote}>
+        <p class="border-l-2 border-line pl-2.5 text-xs leading-relaxed text-ink-muted">
+          “{props.quote}”
+        </p>
+      </Show>
+      <p class="mt-1.5 text-[13px] leading-relaxed text-ink">{props.reason}</p>
+    </>
+  );
 
   return (
     <article
-      class="border-b border-line/60 px-3 py-2"
-      classList={{ "cursor-pointer hover:bg-line/30": props.onSelect !== undefined }}
-      role={props.onSelect ? "button" : undefined}
-      tabIndex={props.onSelect ? 0 : undefined}
-      onClick={(event) => {
-        const target = event.target as HTMLElement | null;
-        if (target?.closest("button")) return;
-        select();
-      }}
-      onKeyDown={(event) => {
-        if (!props.onSelect || isImeComposing(event)) return;
-        if (event.key === "Enter" || event.key === " ") {
-          const target = event.target as HTMLElement | null;
-          if (target?.closest("button")) return;
-          event.preventDefault();
-          select();
-        }
+      class="rounded-lg border bg-surface p-3 transition-colors"
+      classList={{
+        "border-accent/50 bg-accent/5": props.selected === true,
+        "border-line/80": props.selected !== true,
       }}
     >
-      <div class="flex items-center gap-1.5">
+      <div class="flex flex-wrap items-center gap-1.5">
         <span
-          class="rounded px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide"
-          classList={{ [ROLE_STYLE[props.role] ?? "bg-line"]: true }}
+          class="rounded-full px-2 py-0.5 text-[11px] font-medium"
+          classList={{ [ROLE_STYLE[props.role] ?? "bg-line text-ink-muted"]: true }}
         >
           {ROLE_LABEL[props.role] ?? props.role}
         </span>
         <Show when={props.unanchored}>
-          <span class="rounded bg-warning/15 px-1.5 py-0.5 text-[9px] font-medium uppercase tracking-wide text-warning">
+          <span class="rounded-full bg-warning/15 px-2 py-0.5 text-[11px] font-medium text-warning">
             Unanchored
           </span>
         </Show>
       </div>
 
-      <Show when={props.quote}>
-        <p class="mt-1 border-l-2 border-line pl-2 text-[11px] italic text-ink-muted">
-          “{props.quote}”
-        </p>
+      <Show when={props.onSelect} fallback={<div class="mt-2">{body()}</div>}>
+        <button
+          type="button"
+          class="mt-2 block w-full rounded-md text-left transition-colors hover:bg-line/25 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          onClick={() => props.onSelect?.()}
+        >
+          {body()}
+        </button>
       </Show>
 
-      <p class="mt-1 text-[11px] leading-relaxed">{props.reason}</p>
-
       <Show when={props.onResolve && props.onDismiss}>
-        <div class="mt-1.5 flex gap-1">
+        <div class="mt-2 flex items-center gap-1 border-t border-line/60 pt-2">
           <button
-            class="rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:bg-line/60 hover:text-ink"
+            type="button"
+            class="rounded-md px-2 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:bg-line/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={() => props.onResolve?.()}
           >
             Resolve
           </button>
           <button
-            class="rounded px-1.5 py-0.5 text-[10px] text-ink-muted hover:bg-line/60 hover:text-ink"
+            type="button"
+            class="rounded-md px-2 py-1 text-[11px] font-medium text-ink-muted transition-colors hover:bg-line/50 hover:text-ink focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent"
             onClick={() => props.onDismiss?.()}
           >
             Dismiss
@@ -143,12 +147,13 @@ export function ReviewPanel(props: {
   const notice = createAiNoticeGate();
 
   const [running, setRunning] = createSignal(false);
-  const [received, setReceived] = createSignal(0);
   const [streamed, setStreamed] = createSignal<ReviewComment[]>([]);
   const [skipped, setSkipped] = createSignal(0);
   const [note, setNote] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [failed, setFailed] = createSignal(false);
+  const [confirmRerun, setConfirmRerun] = createSignal(false);
+  const [selectedId, setSelectedId] = createSignal<string | null>(null);
 
   const blocks = () => buildReviewPayload(props.pageTitle, props.docJson);
   const units = () => buildAiUnits(props.docJson);
@@ -166,6 +171,7 @@ export function ReviewPanel(props: {
   const open = () =>
     (annotations() ?? []).filter((annotation) => annotation.status === "open");
   const orphans = () => orphanedComments(open(), blocks().payload.blocks);
+  const loadingAnnotations = () => annotations.loading && annotations() === undefined;
 
   const toAnchor = (annotation: Annotation): CommentAnchor => ({
     id: annotation.id,
@@ -226,9 +232,9 @@ export function ReviewPanel(props: {
       return;
     }
     setRunning(true);
-    setReceived(0);
     setStreamed([]);
     setSkipped(0);
+    setSelectedId(null);
 
     let buffer = "";
     let objects: unknown[] = [];
@@ -241,7 +247,6 @@ export function ReviewPanel(props: {
         { system: systemPrompt, payload: JSON.stringify(built.payload) },
         (event) => {
           if (event.type === "line") {
-            setReceived((count) => count + 1);
             buffer += `${event.line}\n`;
             const parsed = parseJsonlLines(buffer);
             objects = objects.concat(parsed.objects);
@@ -347,177 +352,228 @@ export function ReviewPanel(props: {
     }
   };
 
-  const reRun = async () => {
+  const requestRun = () => {
     if (open().length > 0) {
-      const confirmed = window.confirm(
-        "Running Review again replaces the open comments. Resolved and dismissed comments are kept. Continue?",
-      );
-      if (!confirmed) return;
+      setConfirmRerun(true);
+      return;
     }
+    void run();
+  };
+
+  const confirmRerunNow = async () => {
+    setConfirmRerun(false);
     await run();
   };
 
+  const noteVariant = () =>
+    note()?.startsWith("Review complete") ? ("success" as const) : ("neutral" as const);
+  const showSkippedNotice = () =>
+    skipped() > 0 && (note() === null || !/skip/i.test(note() ?? ""));
+
   return (
-    <aside
-      class={
-        props.inline
-          ? "flex max-h-[45vh] w-full shrink-0 flex-col border-b border-line bg-surface/60"
-          : "flex w-80 shrink-0 flex-col border-l border-line bg-surface/60"
-      }
-      aria-label="Review comments"
-    >
-      <div class="flex items-center justify-between border-b border-line px-3 py-2">
-        <span class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-          Review
-        </span>
-        <Button variant="ghost" onClick={props.onClose}>
-          Close
-        </Button>
-      </div>
+    <>
+      <aside
+        class={
+          props.inline
+            ? "panel-enter flex max-h-[45vh] w-full shrink-0 flex-col overflow-hidden border-b border-line bg-surface/60"
+            : "panel-enter flex w-80 min-w-60 max-w-[min(480px,100%)] shrink-0 resize-x flex-col overflow-hidden border-l border-line bg-surface/60"
+        }
+        aria-label="Review comments"
+      >
+        <PanelHeader title="Review" onClose={props.onClose} />
 
-      <div class="flex items-center gap-2 border-b border-line px-3 py-2">
-        <Button
-          variant="solid"
-          disabled={running() || runReason() !== null}
-          title={running() ? undefined : (runReason() ?? undefined)}
-          onClick={() => void reRun()}
-        >
-          {running() ? "Reviewing…" : open().length > 0 ? "Run again" : "Run Review"}
-        </Button>
-        <Show when={running()}>
-          <Button variant="ghost" onClick={() => void ai.cancel()}>
-            Cancel
+        <div class="flex flex-wrap items-center gap-2 px-4 py-2.5">
+          <Button
+            variant="solid"
+            disabled={running() || runReason() !== null}
+            title={running() ? undefined : (runReason() ?? undefined)}
+            onClick={() => requestRun()}
+          >
+            {running() ? "Reviewing…" : open().length > 0 ? "Run again" : "Run Review"}
           </Button>
-          <span class="text-[10px] text-ink-muted" role="status" aria-live="polite">
-            {received()} lines
-          </span>
-        </Show>
-        <Show when={!running() && skipped() > 0}>
-          <span class="text-[10px] text-ink-muted" role="status" aria-live="polite">
-            {skipped()} skipped
-          </span>
-        </Show>
-      </div>
+          <Show when={running()}>
+            <Button variant="ghost" onClick={() => void ai.cancel()}>
+              Cancel
+            </Button>
+            <span
+              class="flex min-w-0 items-center gap-1.5 text-[11px] leading-relaxed text-ink-muted"
+              role="status"
+              aria-live="polite"
+            >
+              <Spinner class="text-accent" />
+              <span class="truncate">
+                {streamed().length > 0
+                  ? `${countLabel(streamed().length, "suggestion")} received`
+                  : "Listening for suggestions…"}
+              </span>
+            </span>
+          </Show>
+        </div>
 
-      <Show when={!running() && runReason()}>
-        {(message) => (
-          <p class="border-b border-line px-3 py-1.5 text-[10px] text-warning">
-            {message()}
-          </p>
-        )}
-      </Show>
-      <Show when={note()}>
-        {(message) => (
-          <p
-            class="border-b border-line px-3 py-1.5 text-[10px] text-ink-muted"
-            role="status"
-            aria-live="polite"
-          >
-            {message()}
-          </p>
-        )}
-      </Show>
-      <Show when={error()}>
-        {(message) => (
-          <div class="flex items-start justify-between gap-2 border-b border-line px-3 py-1.5">
-            <p class="min-w-0 break-words text-[10px] text-danger" role="alert">
-              {message()}
-            </p>
-            <Show when={failed()}>
-              <Button
-                variant="ghost"
-                disabled={running() || runReason() !== null}
-                onClick={() => void reRun()}
-              >
-                Retry
-              </Button>
-            </Show>
+        <Show when={!running() && runReason()}>
+          {(message) => (
+            <div class="px-3 pb-2">
+              <Notice variant="warning" class="rounded-lg border">
+                {message()}
+              </Notice>
+            </div>
+          )}
+        </Show>
+
+        <Show when={note()}>
+          {(message) => (
+            <div class="px-3 pb-2">
+              <Notice variant={noteVariant()} class="rounded-lg border">
+                {message()}
+              </Notice>
+            </div>
+          )}
+        </Show>
+
+        <Show when={showSkippedNotice()}>
+          <div class="px-3 pb-2">
+            <Notice variant="warning" class="rounded-lg border">
+              {countLabel(skipped(), "invalid line")} skipped.
+            </Notice>
           </div>
-        )}
-      </Show>
+        </Show>
 
-      <div class="min-h-0 flex-1 overflow-y-auto">
-        <Show
-          when={running() || open().length > 0}
-          fallback={
-            <p class="px-3 py-6 text-center text-xs leading-relaxed text-ink-muted">
-              No open comments. Run Review to have the model point at problems. It never
-              changes your text.
-            </p>
-          }
-        >
-          <Show
-            when={running()}
-            fallback={
-              <For each={open()}>
-                {(comment) => (
-                  <CommentCard
-                    role={comment.role}
-                    quote={comment.quote}
-                    reason={comment.reason}
-                    unanchored={isUnanchored(comment)}
-                    onSelect={() => props.onSelectComment?.(toAnchor(comment))}
-                    onResolve={() => void setStatus(comment.id, "resolved")}
-                    onDismiss={() => void setStatus(comment.id, "dismissed")}
-                  />
-                )}
-              </For>
-            }
-          >
+        <Show when={error()}>
+          {(message) => (
+            <div class="px-3 pb-2">
+              <Notice
+                variant="danger"
+                class="rounded-lg border"
+                action={
+                  <Show when={failed()}>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      disabled={running() || runReason() !== null}
+                      onClick={() => requestRun()}
+                    >
+                      Retry
+                    </Button>
+                  </Show>
+                }
+              >
+                {message()}
+              </Notice>
+            </div>
+          )}
+        </Show>
+
+        <div class="min-h-0 flex-1 overflow-y-auto">
+          <Show when={!loadingAnnotations()} fallback={<LoadingLine label="Loading…" />}>
             <Show
-              when={streamed().length > 0}
+              when={running() || open().length > 0}
               fallback={
-                <p class="px-3 py-6 text-center text-xs leading-relaxed text-ink-muted">
-                  Waiting for comments…
-                </p>
+                <EmptyState
+                  title="No open comments"
+                  description="Run Review to have the model point at problems in your draft. It never changes your text."
+                />
               }
             >
-              <For each={streamed()}>
-                {(comment) => (
-                  <CommentCard
-                    role={comment.role}
-                    quote={comment.quote}
-                    reason={comment.reason}
-                    unanchored={comment.unanchored}
-                  />
-                )}
-              </For>
+              <Show
+                when={running()}
+                fallback={
+                  <div class="space-y-2 p-3">
+                    <For each={open()}>
+                      {(comment) => (
+                        <CommentCard
+                          role={comment.role}
+                          quote={comment.quote}
+                          reason={comment.reason}
+                          unanchored={isUnanchored(comment)}
+                          selected={selectedId() === comment.id}
+                          onSelect={() => {
+                            setSelectedId(comment.id);
+                            props.onSelectComment?.(toAnchor(comment));
+                          }}
+                          onResolve={() => void setStatus(comment.id, "resolved")}
+                          onDismiss={() => void setStatus(comment.id, "dismissed")}
+                        />
+                      )}
+                    </For>
+                  </div>
+                }
+              >
+                <Show
+                  when={streamed().length > 0}
+                  fallback={
+                    <div
+                      class="flex flex-col items-center gap-2 px-4 py-8 text-center text-xs leading-relaxed text-ink-muted"
+                      role="status"
+                      aria-live="polite"
+                    >
+                      <Spinner class="text-accent" />
+                      <p>Listening for suggestions…</p>
+                    </div>
+                  }
+                >
+                  <div class="space-y-2 p-3">
+                    <For each={streamed()}>
+                      {(comment) => (
+                        <CommentCard
+                          role={comment.role}
+                          quote={comment.quote}
+                          reason={comment.reason}
+                          unanchored={comment.unanchored}
+                        />
+                      )}
+                    </For>
+                  </div>
+                </Show>
+              </Show>
+            </Show>
+
+            <Show when={orphans().length > 0}>
+              <PanelSection title={`Orphaned comments (${orphans().length})`}>
+                <p class="text-xs leading-relaxed text-ink-muted">
+                  These blocks were deleted or rewritten, so the comments cannot be
+                  anchored. They are kept, not silently dropped.
+                </p>
+                <For each={orphans()}>
+                  {(comment) => (
+                    <p class="mt-1.5 text-xs leading-relaxed text-ink-muted">
+                      <span class="font-medium text-ink">
+                        {ROLE_LABEL[comment.role] ?? comment.role}:
+                      </span>{" "}
+                      {comment.reason}
+                    </p>
+                  )}
+                </For>
+              </PanelSection>
             </Show>
           </Show>
+        </div>
+
+        <Show when={notice.open()}>
+          <PrivacyNotice
+            provider={providerLabel(aiSettings()?.provider ?? "deepseek")}
+            baseUrl={aiSettings()?.baseUrl ?? "the configured base URL"}
+            onConfirm={() => void notice.confirm()}
+            onCancel={notice.cancel}
+          />
         </Show>
+      </aside>
 
-        <Show when={orphans().length > 0}>
-          <div class="border-t border-line px-3 py-2">
-            <p class="text-[10px] font-medium uppercase tracking-wide text-ink-muted">
-              Orphaned comments
-            </p>
-            <p class="mt-1 text-[10px] leading-relaxed text-ink-muted">
-              These blocks were deleted or rewritten, so the comments cannot be anchored.
-              They are kept, not silently dropped.
-            </p>
-            <For each={orphans()}>
-              {(comment) => (
-                <p class="mt-1 text-[10px] text-ink-muted">
-                  {ROLE_LABEL[comment.role] ?? comment.role}: {comment.reason}
-                </p>
-              )}
-            </For>
-          </div>
-        </Show>
-      </div>
-
-      <p class="border-t border-line px-3 py-1.5 text-[10px] leading-relaxed text-ink-muted">
-        Review never edits your prose. Comments are stored with the page.
-      </p>
-
-      <Show when={notice.open()}>
-        <PrivacyNotice
-          provider={providerLabel(aiSettings()?.provider ?? "deepseek")}
-          baseUrl={aiSettings()?.baseUrl ?? "the configured base URL"}
-          onConfirm={() => void notice.confirm()}
-          onCancel={notice.cancel}
-        />
+      <Show when={confirmRerun()}>
+        <Dialog
+          title="Run Review again?"
+          description="Running Review again replaces the open comments. Resolved and dismissed comments are kept."
+          onClose={() => setConfirmRerun(false)}
+        >
+          <DialogActions>
+            <Button variant="ghost" onClick={() => setConfirmRerun(false)}>
+              Cancel
+            </Button>
+            <Button variant="solid" onClick={() => void confirmRerunNow()}>
+              Replace comments
+            </Button>
+          </DialogActions>
+        </Dialog>
       </Show>
-    </aside>
+    </>
   );
 }

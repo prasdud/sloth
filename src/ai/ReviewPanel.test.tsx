@@ -132,6 +132,15 @@ async function clickRun(root: ParentNode) {
   button.click();
 }
 
+async function confirmRerun(root: ParentNode) {
+  const button = await vi.waitFor(() => {
+    const candidate = findButton(root, "Replace comments");
+    expect(candidate).toBeTruthy();
+    return candidate!;
+  });
+  button.click();
+}
+
 describe("ReviewPanel run workflow", () => {
   let dispose: (() => void) | undefined;
   let existing: Annotation[] = [];
@@ -212,7 +221,7 @@ describe("ReviewPanel run workflow", () => {
       expect(view.root.textContent).toContain("No attribution for this figure.");
     });
     expect(view.root.textContent).toContain("Reviewing…");
-    expect(view.root.textContent).toContain("2 lines");
+    expect(view.root.textContent).toContain("1 suggestion received");
     expect(mocks.api.annotationsReplace).not.toHaveBeenCalled();
 
     release();
@@ -233,7 +242,7 @@ describe("ReviewPanel run workflow", () => {
         suffix: " has no source.",
       },
     ]);
-    expect(view.root.textContent).toContain("1 skipped");
+    expect(view.root.textContent).toContain("skipped 1 invalid line.");
   });
 
   it("marks a stale quote unanchored and lets the card request scrolling", async () => {
@@ -266,7 +275,11 @@ describe("ReviewPanel run workflow", () => {
 
     const card = view.root.querySelector("article");
     expect(card).toBeTruthy();
-    card?.click();
+    const select = Array.from(card?.querySelectorAll("button") ?? []).find((button) =>
+      button.textContent?.includes("Still worth seeing."),
+    );
+    expect(select).toBeTruthy();
+    select?.click();
     expect(onSelect).toHaveBeenCalledWith({
       id: "a1",
       blockId: BLOCK_ID,
@@ -278,7 +291,6 @@ describe("ReviewPanel run workflow", () => {
 
   it("keeps existing comments on a failed stream and offers Retry", async () => {
     existing = [annotation({ id: "a1", reason: "Existing note." })];
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     mocks.ai.stream.mockImplementationOnce(
       async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
         onEvent({ type: "started" });
@@ -293,7 +305,11 @@ describe("ReviewPanel run workflow", () => {
 
     const view = mountReview();
     dispose = view.dispose;
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("Existing note.");
+    });
     await clickRun(view.root);
+    await confirmRerun(view.root);
 
     await vi.waitFor(() => {
       expect(view.root.textContent).toContain("The model is unavailable.");
@@ -308,7 +324,6 @@ describe("ReviewPanel run workflow", () => {
 
   it("reports no usable suggestions for all-invalid output without replacing comments", async () => {
     existing = [annotation({ id: "a1", reason: "Keep me." })];
-    vi.spyOn(window, "confirm").mockReturnValue(true);
     mocks.ai.stream.mockImplementationOnce(
       async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
         onEvent({ type: "started" });
@@ -329,7 +344,11 @@ describe("ReviewPanel run workflow", () => {
 
     const view = mountReview();
     dispose = view.dispose;
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("Keep me.");
+    });
     await clickRun(view.root);
+    await confirmRerun(view.root);
 
     await vi.waitFor(() => {
       expect(view.root.textContent).toContain(
@@ -391,5 +410,55 @@ describe("ReviewPanel run workflow", () => {
     });
 
     expect(mocks.api.annotationsReplace).not.toHaveBeenCalled();
+  });
+
+  it("shows Loading… instead of a false empty state while annotations load", async () => {
+    let release!: (value: Annotation[]) => void;
+    const gate = new Promise<Annotation[]>((resolve) => {
+      release = resolve;
+    });
+    mocks.api.annotationsList.mockImplementationOnce(() => gate);
+    const view = mountReview();
+    dispose = view.dispose;
+    expect(view.root.textContent).toContain("Loading…");
+    expect(view.root.textContent).not.toContain("No open comments");
+    release([annotation({ id: "a1", reason: "Loaded note." })]);
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("Loaded note.");
+    });
+    expect(view.root.textContent).not.toContain("Loading…");
+  });
+
+  it("asks before replacing open comments using the shared dialog", async () => {
+    existing = [annotation({ id: "a1", reason: "Existing note." })];
+    const confirmSpy = vi.spyOn(window, "confirm");
+    mocks.ai.stream.mockImplementationOnce(
+      async (_request: ChatRequest, onEvent: (event: AiEvent) => void) => {
+        onEvent({ type: "started" });
+        onEvent(line(validLine));
+        onEvent({ type: "finished" });
+      },
+    );
+    const view = mountReview();
+    dispose = view.dispose;
+    await vi.waitFor(() => {
+      expect(view.root.textContent).toContain("Existing note.");
+    });
+    const runAgain = await vi.waitFor(() => {
+      const candidate = findButton(view.root, "Run again");
+      expect(candidate).toBeTruthy();
+      return candidate!;
+    });
+    runAgain.click();
+    await vi.waitFor(() => {
+      expect(view.root.querySelector('[role="dialog"]')).toBeTruthy();
+    });
+    expect(confirmSpy).not.toHaveBeenCalled();
+    expect(mocks.ai.stream).not.toHaveBeenCalled();
+    await confirmRerun(view.root);
+    await vi.waitFor(() => {
+      expect(mocks.api.annotationsReplace).toHaveBeenCalledTimes(1);
+    });
+    confirmSpy.mockRestore();
   });
 });
