@@ -1,11 +1,13 @@
 /* Editor surface and decoration-only AI treatments. */
 .sloth-prose {
   max-width: 72ch;
+  min-width: 0;
   margin: 0 auto;
   outline: none;
   font-size: 16px;
   line-height: 1.75;
-  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .sloth-prose > * + * {
@@ -48,12 +50,14 @@
 }
 
 .sloth-prose pre {
+  max-width: 100%;
   background: color-mix(in oklch, var(--color-line) 40%, transparent);
   border-radius: 0.5rem;
   padding: 0.8em 1em;
   font-family: var(--font-mono);
   font-size: 0.85em;
   overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .sloth-prose code {
@@ -65,18 +69,27 @@
   background: color-mix(in oklch, var(--color-line) 50%, transparent);
   border-radius: 0.25rem;
   padding: 0.1em 0.3em;
+  overflow-wrap: anywhere;
 }
 
 .sloth-prose a {
   color: var(--color-accent);
   text-decoration: underline;
   text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .sloth-prose hr {
   border: none;
   border-top: 1px solid var(--color-line);
   margin: 1.4em 0;
+}
+
+.sloth-prose .tableWrapper {
+  max-width: 100%;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
 }
 
 .sloth-prose table {
@@ -92,6 +105,7 @@
   text-align: left;
   vertical-align: top;
   overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .sloth-prose th {
@@ -116,12 +130,15 @@
   opacity: 1;
 }
 
+/* Drag handle: present in the DOM, quiet until the editor or handle is used. */
 .drag-handle {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 1.5rem;
+  box-sizing: border-box;
+  width: 1.75rem;
   height: 1.75rem;
+  margin: 0;
   padding: 0;
   border: 0;
   border-radius: 0.375rem;
@@ -131,19 +148,31 @@
   opacity: 0;
   transition:
     opacity 120ms ease-out,
-    background-color 120ms ease-out;
+    background-color 120ms ease-out,
+    color 120ms ease-out;
 }
 
-.sloth-prose:hover .drag-handle,
+.drag-handle svg {
+  pointer-events: none;
+}
+
+.sloth-prose:hover ~ div .drag-handle {
+  opacity: 0.55;
+}
+
+.drag-handle:hover,
 .drag-handle:focus-visible {
-  opacity: 0.75;
-}
-.drag-handle:hover {
-  background: var(--color-line);
   opacity: 1;
+  background: color-mix(in oklch, var(--color-line) 55%, transparent);
+  color: var(--color-ink);
 }
-.drag-handle:active {
+
+.drag-handle:active,
+.drag-handle[data-dragging="true"] {
   cursor: grabbing;
+  opacity: 1;
+  background: color-mix(in oklch, var(--color-accent) 14%, transparent);
+  color: var(--color-accent);
 }
 
 .sloth-prose .ProseMirror-selectednode {
@@ -152,36 +181,237 @@
   border-radius: 2px;
 }
 
+/* Floating editor surfaces (formatting bubble, link popover, slash menu). */
+.editor-floating {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 40;
+  box-sizing: border-box;
+  visibility: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow:
+    0 12px 28px -14px color-mix(in oklch, var(--color-ink) 28%, transparent),
+    0 2px 6px color-mix(in oklch, var(--color-ink) 8%, transparent);
+}
+
+.editor-floating[data-hidden="true"] {
+  visibility: hidden;
+  pointer-events: none;
+}
+
+.format-bubble {
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  gap: 0.125rem;
+  padding: 0.25rem;
+}
+
+.format-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  width: 1.75rem;
+  height: 1.75rem;
+  min-width: 1.75rem;
+  padding: 0;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--color-ink-muted);
+  cursor: pointer;
+  transition:
+    background-color 120ms ease-out,
+    color 120ms ease-out;
+}
+
+.format-button:hover {
+  background: color-mix(in oklch, var(--color-line) 55%, transparent);
+  color: var(--color-ink);
+}
+
+.format-button:active {
+  background: color-mix(in oklch, var(--color-line) 80%, transparent);
+}
+
+.format-button[data-active="true"],
+.format-button[data-open="true"] {
+  background: color-mix(in oklch, var(--color-accent) 16%, transparent);
+  color: var(--color-accent);
+}
+
+.format-button[data-active="true"]:hover,
+.format-button[data-open="true"]:hover {
+  background: color-mix(in oklch, var(--color-accent) 24%, transparent);
+  color: var(--color-accent);
+}
+
+.link-popover {
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: min(19rem, calc(100vw - 1rem));
+  padding: 0.375rem;
+}
+
+.link-input {
+  min-width: 0;
+  flex: 1 1 auto;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--color-line);
+  border-radius: 0.375rem;
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 0.8125rem;
+  line-height: 1.25;
+  transition:
+    border-color 120ms ease-out,
+    box-shadow 120ms ease-out;
+}
+
+.link-input::placeholder {
+  color: var(--color-ink-muted);
+}
+
+.link-input:focus {
+  border-color: var(--color-accent);
+  box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-accent) 20%, transparent);
+}
+
+.slash-menu {
+  width: min(18rem, calc(100vw - 1rem));
+  padding: 0.25rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+
+.slash-option {
+  display: grid;
+  grid-template-columns: 7.5rem minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: 0.5rem;
+  width: 100%;
+  min-height: 2rem;
+  padding: 0.375rem 0.5rem;
+  border: 0;
+  border-radius: 0.375rem;
+  background: transparent;
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 100ms ease-out,
+    box-shadow 100ms ease-out;
+}
+
+.slash-option:hover {
+  background: color-mix(in oklch, var(--color-line) 35%, transparent);
+}
+
+.slash-option[aria-selected="true"] {
+  background: color-mix(in oklch, var(--color-accent) 14%, transparent);
+  box-shadow: inset 2px 0 0 var(--color-accent);
+}
+
+.slash-option-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  line-height: 1.35;
+}
+
+.slash-option-hint {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.75rem;
+  line-height: 1.35;
+  color: var(--color-ink-muted);
+  text-align: right;
+}
+
+.slash-empty {
+  margin: 0;
+  padding: 0.5rem 0.625rem;
+  font-size: 0.75rem;
+  color: var(--color-ink-muted);
+}
+
+/*
+ * Comments, provisional labels, and flags share one quiet gutter vocabulary.
+ * Comments are text-decoration/background only; block treatments use the same
+ * padding and rail so combined decorations never stack indentation or margin.
+ */
 .sloth-prose .has-comment {
-  background: color-mix(in oklch, var(--color-warning) 12%, transparent);
-  border-bottom: 1px solid color-mix(in oklch, var(--color-warning) 70%, transparent);
-  border-radius: 2px;
+  background-image: linear-gradient(
+    color-mix(in oklch, var(--color-warning) 13%, transparent),
+    color-mix(in oklch, var(--color-warning) 13%, transparent)
+  );
+  border-radius: 0.125rem;
+  text-decoration-line: underline;
+  text-decoration-style: solid;
+  text-decoration-color: color-mix(in oklch, var(--color-warning) 70%, transparent);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.22em;
 }
 
 .sloth-prose .has-comment.is-active-comment {
-  background: color-mix(in oklch, var(--color-warning) 22%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-warning) 28%, transparent);
+  background-image: linear-gradient(
+    color-mix(in oklch, var(--color-warning) 24%, transparent),
+    color-mix(in oklch, var(--color-warning) 24%, transparent)
+  );
+  text-decoration-color: var(--color-warning);
+  text-decoration-thickness: 1.5px;
+  outline: 2px solid color-mix(in oklch, var(--color-warning) 38%, transparent);
+  outline-offset: 1px;
+}
+
+.sloth-prose .has-flag,
+.sloth-prose [data-source="ai"][data-provisional="true"] {
+  --editor-gutter-color: var(--color-ink-muted);
+  padding-left: 0.625rem;
+  border-radius: 0 0.375rem 0.375rem 0;
+  box-shadow: inset 2px 0 0 var(--editor-gutter-color);
 }
 
 .sloth-prose [data-source="ai"][data-provisional="true"] {
+  --editor-gutter-color: var(--color-accent);
+  background-color: color-mix(in oklch, var(--color-accent) 8%, transparent);
   color: var(--color-ink);
-  border-left: 2px solid var(--color-accent);
-  padding-left: 0.55em;
-  background: color-mix(in oklch, var(--color-accent) 7%, transparent);
-  border-radius: 0 0.3rem 0.3rem 0;
 }
 
-.sloth-prose .has-flag {
-  box-shadow: inset 2px 0 0 var(--color-ink-muted);
-  padding-left: 0.55em;
+.sloth-prose .has-flag.flag-core_thesis {
+  --editor-gutter-color: var(--color-accent);
+}
+.sloth-prose .has-flag.flag-go_deeper {
+  --editor-gutter-color: var(--color-warning);
+}
+.sloth-prose .has-flag.flag-tangent {
+  --editor-gutter-color: var(--color-ink-muted);
+}
+.sloth-prose .has-flag.flag-unverified {
+  --editor-gutter-color: var(--color-danger);
 }
 
-.sloth-prose .flag-core_thesis {
-  box-shadow: inset 2px 0 0 var(--color-accent);
-}
-.sloth-prose .flag-go_deeper {
-  box-shadow: inset 2px 0 0 var(--color-warning);
-}
-.sloth-prose .flag-unverified {
-  box-shadow: inset 2px 0 0 var(--color-danger);
+@media (prefers-reduced-motion: reduce) {
+  .focus-mode .sloth-prose > *,
+  .drag-handle,
+  .format-button,
+  .link-input,
+  .slash-option {
+    transition: none;
+  }
 }
