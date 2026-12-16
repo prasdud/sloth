@@ -1,14 +1,22 @@
-import { createEffect, createSignal, For, onCleanup, Show } from "solid-js";
+import { createEffect, createSignal, For, on, onCleanup, Show } from "solid-js";
 
+import { toDomainError } from "../lib/errors";
 import type { SearchHit } from "../lib/ipc";
 import { isImeComposing } from "../lib/keyboard";
+import { Icon } from "../ui/Icon";
+import { Modal } from "../ui/Modal";
+import { Notice } from "../ui/Notice";
+import { EmptyState } from "../ui/Panel";
 import type { PagesStore } from "./store";
+
+const optionId = (index: number) => `quick-switcher-option-${index}`;
 
 export function QuickSwitcher(props: { store: PagesStore; onClose: () => void }) {
   const [query, setQuery] = createSignal("");
   const [hits, setHits] = createSignal<SearchHit[]>([]);
   const [highlighted, setHighlighted] = createSignal(0);
-  let inputRef: HTMLInputElement | undefined;
+  const [searching, setSearching] = createSignal(false);
+  const [searchError, setSearchError] = createSignal<string | null>(null);
   let timer: ReturnType<typeof setTimeout> | undefined;
   let request = 0;
 
@@ -18,31 +26,42 @@ export function QuickSwitcher(props: { store: PagesStore; onClose: () => void })
       .slice(0, 8)
       .map((page) => ({ pageId: page.id, title: page.title, excerpt: "" }));
 
-  createEffect(() => {
-    if (inputRef) inputRef.focus();
+  const isSearch = () => query().trim() !== "";
 
-    const value = query();
-    if (timer !== undefined) clearTimeout(timer);
-
-    if (value.trim() === "") {
-      setHits(recent());
-      setHighlighted(0);
-      return;
-    }
-
-    timer = setTimeout(async () => {
+  createEffect(
+    on(query, (value) => {
+      if (timer !== undefined) clearTimeout(timer);
       const current = ++request;
-      try {
-        const results = await props.store.search(value, 20);
-        if (current === request) {
-          setHits(results);
-          setHighlighted(0);
-        }
-      } catch {
-        if (current === request) setHits([]);
+
+      if (value.trim() === "") {
+        setSearching(false);
+        setSearchError(null);
+        setHits(recent());
+        setHighlighted(0);
+        return;
       }
-    }, 120);
-  });
+
+      setSearching(true);
+      setSearchError(null);
+      timer = setTimeout(async () => {
+        try {
+          const results = await props.store.search(value, 20);
+          if (current === request) {
+            setHits(results);
+            setHighlighted(0);
+            setSearching(false);
+            setSearchError(null);
+          }
+        } catch (caught) {
+          if (current === request) {
+            setHits([]);
+            setSearchError(toDomainError(caught).message);
+            setSearching(false);
+          }
+        }
+      }, 120);
+    }),
+  );
 
   onCleanup(() => {
     if (timer !== undefined) clearTimeout(timer);
@@ -54,89 +73,140 @@ export function QuickSwitcher(props: { store: PagesStore; onClose: () => void })
     void props.store.select(hit.pageId);
   };
 
+  const moveHighlight = (next: number) => {
+    const clamped = Math.max(0, Math.min(next, hits().length - 1));
+    setHighlighted(clamped);
+    document.getElementById(optionId(clamped))?.scrollIntoView?.({ block: "nearest" });
+  };
+
   return (
-    <div
-      class="fixed inset-0 z-40 flex items-start justify-center bg-black/30 pt-[18vh]"
-      onClick={props.onClose}
-      role="presentation"
+    <Modal
+      label="Quick switcher"
+      class="flex max-h-[min(32rem,calc(100vh-2rem))] w-full max-w-xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
+      onClose={props.onClose}
     >
-      <div
-        class="w-full max-w-lg overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Quick switcher"
-        onClick={(event) => event.stopPropagation()}
-      >
+      <div class="flex shrink-0 items-center gap-2.5 border-b border-line px-3.5">
+        <Icon name="search" size={16} class="text-ink-muted" />
         <input
-          ref={(element) => {
-            inputRef = element;
-          }}
-          class="w-full border-b border-line bg-transparent px-4 py-3 text-sm outline-none placeholder:text-ink-muted"
+          data-autofocus
+          class="min-w-0 flex-1 bg-transparent py-3 text-sm text-ink outline-none placeholder:text-ink-muted"
           placeholder="Search pages…"
           aria-label="Search pages"
           aria-controls="quick-switcher-results"
+          aria-expanded={true}
+          aria-activedescendant={hits().length > 0 ? optionId(highlighted()) : undefined}
+          aria-autocomplete="list"
           role="combobox"
-          aria-expanded={hits().length > 0}
           value={query()}
           onInput={(event) => setQuery(event.currentTarget.value)}
           onKeyDown={(event) => {
-            if (isImeComposing(event)) return;
-            if (event.key === "Escape") {
+            if (isImeComposing(event)) {
+              if (event.key === "Escape") event.stopPropagation();
+              return;
+            }
+            if (event.key === "ArrowDown") {
               event.preventDefault();
-              props.onClose();
-            } else if (event.key === "ArrowDown") {
-              event.preventDefault();
-              setHighlighted((current) => Math.min(current + 1, hits().length - 1));
+              moveHighlight(highlighted() + 1);
             } else if (event.key === "ArrowUp") {
               event.preventDefault();
-              setHighlighted((current) => Math.max(current - 1, 0));
+              moveHighlight(highlighted() - 1);
             } else if (event.key === "Enter") {
               event.preventDefault();
               choose(hits()[highlighted()]);
             }
           }}
         />
+      </div>
 
-        <div
-          class="max-h-80 overflow-y-auto py-1"
-          id="quick-switcher-results"
-          role="listbox"
-          aria-label="Pages"
-        >
+      <div
+        class="min-h-0 flex-1 overflow-y-auto py-1"
+        id="quick-switcher-results"
+        role="listbox"
+        aria-label="Pages"
+      >
+        <Show when={searchError()}>
+          {(message) => (
+            <Notice variant="danger" class="m-3 rounded-lg border">
+              Search failed. {message()}
+            </Notice>
+          )}
+        </Show>
+
+        <Show when={!searchError()}>
           <Show
-            when={hits().length > 0}
+            when={!searching()}
             fallback={
-              <p class="px-4 py-6 text-center text-xs text-ink-muted">No matches.</p>
+              <div
+                class="flex items-center gap-2 px-4 py-6 text-xs text-ink-muted"
+                role="status"
+                aria-live="polite"
+              >
+                <Icon name="search" size={14} class="animate-pulse" />
+                Searching…
+              </div>
             }
           >
-            <For each={hits()}>
-              {(hit, index) => (
-                <button
-                  class="block w-full px-4 py-1.5 text-left hover:bg-line/50"
-                  classList={{ "bg-line/60": index() === highlighted() }}
-                  role="option"
-                  aria-selected={index() === highlighted()}
-                  tabIndex={-1}
-                  onClick={() => choose(hit)}
-                >
-                  <span class="block truncate text-[13px]">{hit.title}</span>
-                  <Show when={hit.excerpt}>
-                    <span class="block truncate text-[11px] text-ink-muted">
-                      {hit.excerpt}
+            <Show
+              when={hits().length > 0}
+              fallback={
+                <EmptyState
+                  title={isSearch() ? "No matches." : "No pages yet."}
+                  description={
+                    isSearch()
+                      ? "Try a different word or phrase."
+                      : "Create a page to see it here."
+                  }
+                  class="!py-6"
+                />
+              }
+            >
+              <p
+                class="px-4 pb-1 pt-2 text-[11px] font-semibold text-ink-muted"
+                role="presentation"
+              >
+                {isSearch() ? "Matching pages" : "Recent pages"}
+              </p>
+              <For each={hits()}>
+                {(hit, index) => (
+                  <button
+                    id={optionId(index())}
+                    type="button"
+                    class="flex w-full items-start gap-2.5 px-4 py-2 text-left transition-colors"
+                    classList={{
+                      "bg-accent/10": index() === highlighted(),
+                      "hover:bg-line/40": index() !== highlighted(),
+                    }}
+                    role="option"
+                    aria-selected={index() === highlighted()}
+                    tabIndex={-1}
+                    onMouseEnter={() => setHighlighted(index())}
+                    onMouseMove={() => setHighlighted(index())}
+                    onClick={() => choose(hit)}
+                  >
+                    <Icon name="file" size={15} class="mt-0.5 text-ink-muted" />
+                    <span class="min-w-0 flex-1">
+                      <span class="block truncate text-[13px] font-medium text-ink">
+                        {hit.title || "Untitled"}
+                      </span>
+                      <Show when={hit.excerpt}>
+                        <span class="mt-0.5 block truncate text-xs text-ink-muted">
+                          {hit.excerpt}
+                        </span>
+                      </Show>
                     </span>
-                  </Show>
-                </button>
-              )}
-            </For>
+                  </button>
+                )}
+              </For>
+            </Show>
           </Show>
-        </div>
-
-        <div class="flex items-center gap-3 border-t border-line px-4 py-1.5 text-[10px] text-ink-muted">
-          <span>↑↓ move</span>
-          <span>↵ open</span>
-          <span>esc close</span>
-        </div>
+        </Show>
       </div>
-    </div>
+
+      <div class="flex shrink-0 items-center gap-3 border-t border-line px-4 py-2 text-[11px] text-ink-muted">
+        <span>↑↓ move</span>
+        <span>↵ open</span>
+        <span>esc close</span>
+      </div>
+    </Modal>
   );
 }

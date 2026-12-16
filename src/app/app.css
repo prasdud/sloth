@@ -1,54 +1,107 @@
 @import "tailwindcss";
 
-/*
- * Design tokens. Keep this list small: Tailwind utilities plus tokens, no
- * component library. Colours follow the system light/dark setting.
- */
+/* A compact native desktop palette. Explicit themes also set color-scheme so
+   native controls and scrollbars agree with the selected appearance. */
 @theme {
-  --color-canvas: oklch(98.5% 0.003 106);
+  --color-canvas: oklch(98% 0.004 100);
   --color-surface: oklch(100% 0 0);
-  --color-ink: oklch(24% 0.014 106);
-  --color-ink-muted: oklch(52% 0.012 106);
-  --color-line: oklch(91% 0.006 106);
-  --color-accent: oklch(52% 0.09 145);
-  --color-warning: oklch(62% 0.14 70);
-  --color-danger: oklch(55% 0.19 27);
+  --color-surface-subtle: oklch(96.5% 0.005 100);
+  --color-ink: oklch(25% 0.014 100);
+  --color-ink-muted: oklch(46% 0.012 100);
+  --color-line: oklch(89.5% 0.006 100);
+  --color-accent: oklch(45% 0.105 145);
+  --color-accent-contrast: oklch(99% 0 0);
+  --color-positive: oklch(45% 0.105 145);
+  --color-warning: oklch(52% 0.13 68);
+  --color-danger: oklch(50% 0.18 27);
+  --color-danger-contrast: oklch(99% 0 0);
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", monospace;
 }
 
+:root {
+  color-scheme: light;
+}
+
 @media (prefers-color-scheme: dark) {
   :root {
-    --color-canvas: oklch(20% 0.006 106);
-    --color-surface: oklch(24% 0.007 106);
-    --color-ink: oklch(93% 0.005 106);
-    --color-ink-muted: oklch(68% 0.008 106);
-    --color-line: oklch(31% 0.008 106);
-    --color-accent: oklch(72% 0.1 145);
+    color-scheme: dark;
+    --color-canvas: oklch(18% 0.006 100);
+    --color-surface: oklch(22% 0.007 100);
+    --color-surface-subtle: oklch(25.5% 0.008 100);
+    --color-ink: oklch(93% 0.005 100);
+    --color-ink-muted: oklch(72% 0.008 100);
+    --color-line: oklch(34% 0.008 100);
+    --color-accent: oklch(74% 0.11 145);
+    --color-accent-contrast: oklch(18% 0.015 145);
+    --color-positive: oklch(74% 0.11 145);
+    --color-warning: oklch(76% 0.13 75);
+    --color-danger: oklch(72% 0.16 27);
+    --color-danger-contrast: oklch(20% 0.025 27);
   }
 }
 
+[data-theme="light"] {
+  color-scheme: light;
+  --color-canvas: oklch(98% 0.004 100);
+  --color-surface: oklch(100% 0 0);
+  --color-surface-subtle: oklch(96.5% 0.005 100);
+  --color-ink: oklch(25% 0.014 100);
+  --color-ink-muted: oklch(46% 0.012 100);
+  --color-line: oklch(89.5% 0.006 100);
+  --color-accent: oklch(45% 0.105 145);
+  --color-accent-contrast: oklch(99% 0 0);
+  --color-positive: oklch(45% 0.105 145);
+  --color-warning: oklch(52% 0.13 68);
+  --color-danger: oklch(50% 0.18 27);
+  --color-danger-contrast: oklch(99% 0 0);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+  --color-canvas: oklch(18% 0.006 100);
+  --color-surface: oklch(22% 0.007 100);
+  --color-surface-subtle: oklch(25.5% 0.008 100);
+  --color-ink: oklch(93% 0.005 100);
+  --color-ink-muted: oklch(72% 0.008 100);
+  --color-line: oklch(34% 0.008 100);
+  --color-accent: oklch(74% 0.11 145);
+  --color-accent-contrast: oklch(18% 0.015 145);
+  --color-positive: oklch(74% 0.11 145);
+  --color-warning: oklch(76% 0.13 75);
+  --color-danger: oklch(72% 0.16 27);
+  --color-danger-contrast: oklch(20% 0.025 27);
+}
+
 html,
-body {
+body,
+#root {
   height: 100%;
 }
 
 body {
+  margin: 0;
+  overflow: hidden;
   background-color: var(--color-canvas);
   color: var(--color-ink);
   font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.5;
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* Visible keyboard focus for controls that do not set their own ring. */
+::selection {
+  background: color-mix(in oklch, var(--color-accent) 24%, transparent);
+}
+
 :focus-visible {
   outline: 2px solid var(--color-accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
-/* The window uses a hidden titlebar: leave room for the traffic lights. */
 .titlebar-drag {
   -webkit-app-region: drag;
 }
@@ -59,216 +112,49 @@ body {
   -webkit-app-region: no-drag;
 }
 
-/*
- * Editor surface. The ProseMirror node lives inside a scroll container; block
- * spacing is defined here rather than by prose plugin classes.
- */
-.sloth-prose {
-  max-width: 72ch;
-  margin: 0 auto;
-  outline: none;
-  font-size: 15px;
-  line-height: 1.75;
+@keyframes sloth-overlay-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
 }
 
-.sloth-prose > * + * {
-  margin-top: 0.7em;
+@keyframes sloth-panel-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
 }
 
-.sloth-prose h1 {
-  font-size: 1.5rem;
-  font-weight: 600;
-  letter-spacing: -0.01em;
+@keyframes sloth-side-panel-in {
+  from {
+    opacity: 0;
+    transform: translateX(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
 }
 
-.sloth-prose h2 {
-  font-size: 1.2rem;
-  font-weight: 600;
+.modal-overlay {
+  animation: sloth-overlay-in 140ms ease-out;
 }
 
-.sloth-prose h3 {
-  font-size: 1.05rem;
-  font-weight: 600;
+.modal-panel {
+  animation: sloth-panel-in 160ms ease-out;
 }
 
-.sloth-prose ul,
-.sloth-prose ol {
-  padding-left: 1.4em;
+.panel-enter {
+  animation: sloth-side-panel-in 150ms ease-out;
 }
 
-.sloth-prose ul {
-  list-style: disc;
-}
-
-.sloth-prose ol {
-  list-style: decimal;
-}
-
-.sloth-prose blockquote {
-  border-left: 2px solid var(--color-line);
-  padding-left: 0.9em;
-  color: var(--color-ink-muted);
-}
-
-.sloth-prose pre {
-  background: color-mix(in oklch, var(--color-line) 45%, transparent);
-  border-radius: 0.4rem;
-  padding: 0.7em 0.9em;
-  font-family: var(--font-mono);
-  font-size: 0.85em;
-  overflow-x: auto;
-}
-
-.sloth-prose code {
-  font-family: var(--font-mono);
-  font-size: 0.88em;
-}
-
-.sloth-prose :not(pre) > code {
-  background: color-mix(in oklch, var(--color-line) 55%, transparent);
-  border-radius: 0.25rem;
-  padding: 0.1em 0.3em;
-}
-
-.sloth-prose a {
-  color: var(--color-accent);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-}
-
-.sloth-prose hr {
-  border: none;
-  border-top: 1px solid var(--color-line);
-  margin: 1.4em 0;
-}
-
-.sloth-prose table {
-  border-collapse: collapse;
-  width: 100%;
-  font-size: 0.92em;
-}
-
-.sloth-prose th,
-.sloth-prose td {
-  border: 1px solid var(--color-line);
-  padding: 0.35em 0.6em;
-  text-align: left;
-  vertical-align: top;
-}
-
-.sloth-prose th {
-  background: color-mix(in oklch, var(--color-line) 35%, transparent);
-  font-weight: 600;
-}
-
-.sloth-prose p.is-editor-empty:first-child::before {
-  content: attr(data-placeholder);
-  color: var(--color-ink-muted);
-  float: left;
-  height: 0;
-  pointer-events: none;
-}
-
-/* Focus mode: everything but the cursor's block recedes. */
-.focus-mode .sloth-prose > * {
-  opacity: 0.32;
-  transition: opacity 120ms ease-out;
-}
-
-.focus-mode .sloth-prose > .is-active-block {
-  opacity: 1;
-}
-
-/* Drag handle rendered by the Tiptap extension. */
-.drag-handle {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 1.1rem;
-  height: 1.4rem;
-  border-radius: 0.25rem;
-  color: var(--color-ink-muted);
-  font-size: 0.8rem;
-  cursor: grab;
-  opacity: 0.55;
-}
-
-.drag-handle:hover {
-  background: var(--color-line);
-  opacity: 1;
-}
-
-.sloth-prose .ProseMirror-selectednode {
-  outline: 2px solid var(--color-accent);
-}
-
-/*
- * Explicit theme choice from Settings. These come after the media query so a
- * user's choice always wins over the system preference.
- */
-[data-theme="light"] {
-  --color-canvas: oklch(98.5% 0.003 106);
-  --color-surface: oklch(100% 0 0);
-  --color-ink: oklch(24% 0.014 106);
-  --color-ink-muted: oklch(52% 0.012 106);
-  --color-line: oklch(91% 0.006 106);
-  --color-accent: oklch(52% 0.09 145);
-}
-
-[data-theme="dark"] {
-  --color-canvas: oklch(20% 0.006 106);
-  --color-surface: oklch(24% 0.007 106);
-  --color-ink: oklch(93% 0.005 106);
-  --color-ink-muted: oklch(68% 0.008 106);
-  --color-line: oklch(31% 0.008 106);
-  --color-accent: oklch(72% 0.1 145);
-}
-
-[data-theme="system"] {
-  /* Removes the override so the media query applies again. */
-}
-
-/* Review: comment spans. Decoration-only, never in the document. */
-.sloth-prose .has-comment {
-  background: color-mix(in oklch, var(--color-warning) 14%, transparent);
-  border-bottom: 2px solid var(--color-warning);
-  border-radius: 2px;
-}
-
-.sloth-prose .has-comment.is-active-comment {
-  background: color-mix(in oklch, var(--color-warning) 26%, transparent);
-  box-shadow: 0 0 0 2px color-mix(in oklch, var(--color-warning) 35%, transparent);
-}
-
-/* Provisional AI labels: tinted with a left rule until the user accepts them. */
-.sloth-prose [data-source="ai"][data-provisional="true"] {
-  color: var(--color-accent);
-  border-left: 3px solid var(--color-accent);
-  padding-left: 0.5em;
-  background: color-mix(in oklch, var(--color-accent) 8%, transparent);
-  border-radius: 0 0.25rem 0.25rem 0;
-}
-
-/* Refactor gutter: role-coloured rules, decoration-only. */
-.sloth-prose .has-flag {
-  box-shadow: inset 3px 0 0 var(--color-ink-muted);
-  padding-left: 0.6em;
-  margin-left: -0.6em;
-}
-
-.sloth-prose .flag-core_thesis {
-  box-shadow: inset 3px 0 0 var(--color-accent);
-}
-
-.sloth-prose .flag-go_deeper {
-  box-shadow: inset 3px 0 0 var(--color-warning);
-}
-
-.sloth-prose .flag-unverified {
-  box-shadow: inset 3px 0 0 var(--color-danger);
-}
-
-/* Respect reduced-motion: dimming and transitions become instant. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
