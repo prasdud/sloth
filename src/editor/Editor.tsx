@@ -1,7 +1,9 @@
 import { Editor as TiptapEditor } from "@tiptap/core";
 import { DragHandle } from "@tiptap/extension-drag-handle";
+import type { Placement, VirtualElement } from "@floating-ui/dom";
 import {
   createEffect,
+  createMemo,
   createSignal,
   For,
   onCleanup,
@@ -9,6 +11,7 @@ import {
   Show,
   untrack,
 } from "solid-js";
+import { render } from "solid-js/web";
 
 import { ensureBlockIds } from "./blockId";
 import {
@@ -19,18 +22,35 @@ import {
 import { setFlagMarks, type FlagRoles } from "./flagMarks";
 import { acceptLabel, editLabel, rejectLabel } from "./labels";
 import { setFocusMode } from "./focusMode";
+import {
+  attachFloating,
+  caretRectFromCoords,
+  createVirtualReference,
+  isRectVisibleInContainer,
+  nextSlashIndex,
+  revealScrollTop,
+  selectionRectFromCoords,
+  type FloatingAttachment,
+} from "./presentation";
 import { buildExtensions, serializeMarkdown } from "./schema";
 import { filterCommands, type SlashCommand } from "./slashCommands";
 import type { CommentAnchor } from "../lib/anchors";
 import { isImeComposing } from "../lib/keyboard";
+import { Button } from "../ui/Button";
+import { Icon, type IconName } from "../ui/Icon";
 
 const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
 interface SlashState {
-  top: number;
-  left: number;
   query: string;
   from: number;
+  anchor: number;
+}
+
+const ZERO_COORDS = { left: 0, right: 0, top: 0, bottom: 0 };
+
+function zeroRect(): DOMRect {
+  return selectionRectFromCoords(ZERO_COORDS, ZERO_COORDS);
 }
 
 export interface EditorApi {
@@ -60,20 +80,55 @@ export interface EditorProps {
 
 export function Editor(props: EditorProps) {
   let mount!: HTMLDivElement;
+  let root: HTMLDivElement | undefined;
+  let slashMenuEl: HTMLDivElement | undefined;
   let instance: TiptapEditor | undefined;
   let lastPageId: string | null = null;
   let lastReloadToken = props.reloadToken;
 
+  let bubbleFloating: FloatingAttachment | undefined;
+  let linkFloating: FloatingAttachment | undefined;
+  let slashFloating: FloatingAttachment | undefined;
+
   const [slash, setSlash] = createSignal<SlashState | null>(null);
   const [slashIndex, setSlashIndex] = createSignal(0);
-  const [bubble, setBubble] = createSignal<{ top: number; left: number } | null>(null);
+  const [bubble, setBubble] = createSignal(false);
   const [linkOpen, setLinkOpen] = createSignal(false);
   const [selectionTick, setSelectionTick] = createSignal(0);
+  const [ready, setReady] = createSignal(false);
+  const [bubblePlacement, setBubblePlacement] = createSignal<"top" | "bottom">("top");
+  const [bubbleEl, setBubbleEl] = createSignal<HTMLDivElement | null>(null);
+  const [linkEl, setLinkEl] = createSignal<HTMLDivElement | null>(null);
+  const [slashEl, setSlashEl] = createSignal<HTMLDivElement | null>(null);
 
   const commands = () => filterCommands(slash()?.query ?? "");
+  const slashOpen = createMemo(() => slash() !== null);
 
   const emit = (editor: TiptapEditor) => {
     props.onChange(JSON.stringify(editor.getJSON()), serializeMarkdown(editor));
+  };
+
+  const selectionRect = (editor: TiptapEditor): DOMRect | null => {
+    const { empty, from, to } = editor.state.selection;
+    if (empty) return null;
+
+    try {
+      const max = editor.state.doc.content.size;
+      const start = editor.view.coordsAtPos(Math.max(0, Math.min(from, max)));
+      const end = editor.view.coordsAtPos(Math.max(0, Math.min(to, max)));
+      return selectionRectFromCoords(start, end);
+    } catch {
+      return null;
+    }
+  };
+
+  const isSelectionVisible = (editor: TiptapEditor): boolean => {
+    const rect = selectionRect(editor);
+    if (!rect) return false;
+    return isRectVisibleInContainer(rect, mount.getBoundingClientRect(), {
+      width: window.innerWidth,
+      height: window.innerHeight,
+    });
   };
 
   const detectSlash = (editor: TiptapEditor) => {
@@ -90,28 +145,23 @@ export function Editor(props: EditorProps) {
       return;
     }
 
-    const coords = editor.view.coordsAtPos($from.pos);
     setSlash({
-      top: coords.bottom + 4,
-      left: coords.left,
       query: match[1] ?? "",
       from: $from.pos - before.length,
+      anchor: $from.pos,
     });
     setSlashIndex(0);
   };
 
   const updateBubble = (editor: TiptapEditor) => {
     setSelectionTick((tick) => tick + 1);
-    const { empty, from, to } = editor.state.selection;
+    const { empty } = editor.state.selection;
     if (empty) {
-      setBubble(null);
+      setBubble(false);
       setLinkOpen(false);
       return;
     }
-
-    const start = editor.view.coordsAtPos(from);
-    const end = editor.view.coordsAtPos(to);
-    setBubble({ top: start.top - 46, left: (start.left + end.left) / 2 });
+    setBubble(true);
   };
 
   const applyCommand = (command: SlashCommand) => {
@@ -141,9 +191,7 @@ export function Editor(props: EditorProps) {
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
       const delta = event.key === "ArrowDown" ? 1 : -1;
-      setSlashIndex((current) =>
-        Math.max(0, Math.min(current + delta, commands().length - 1)),
-      );
+      setSlashIndex((current) => nextSlashIndex(current, delta, commands().length));
       return true;
     }
     if (event.key === "Enter") {
@@ -169,7 +217,8 @@ export function Editor(props: EditorProps) {
             handle.type = "button";
             handle.className = "drag-handle";
             handle.setAttribute("aria-label", "Drag block");
-            handle.textContent = "⠿";
+            handle.title = "Drag block";
+            render(() => <Icon name="grip" size={16} />, handle);
             return handle;
           },
         }),
@@ -211,8 +260,10 @@ export function Editor(props: EditorProps) {
         updateBubble(editor);
         detectSlash(editor);
       },
-      onBlur: () => {
-        setBubble(null);
+      onBlur: ({ event }) => {
+        const next = event.relatedTarget;
+        if (next instanceof Node && root?.contains(next)) return;
+        setBubble(false);
         setSlash(null);
         setLinkOpen(false);
       },
@@ -220,6 +271,7 @@ export function Editor(props: EditorProps) {
 
     lastPageId = props.pageId;
     if (props.focusMode) setFocusMode(instance, true);
+    setReady(true);
 
     props.onReady?.({
       apply: (docJson) => {
@@ -309,7 +361,7 @@ export function Editor(props: EditorProps) {
         emitUpdate: false,
       });
       setSlash(null);
-      setBubble(null);
+      setBubble(false);
       setLinkOpen(false);
     });
   });
@@ -347,9 +399,165 @@ export function Editor(props: EditorProps) {
     if (instance) setFlagMarks(instance, marks);
   });
 
+  createEffect(() => {
+    const isReady = ready();
+    const open = bubble();
+    const floating = bubbleEl();
+    const editor = instance;
+    if (!isReady || !open || !floating || !editor) {
+      bubbleFloating?.destroy();
+      bubbleFloating = undefined;
+      return;
+    }
+
+    const reference: VirtualElement = createVirtualReference(
+      () => selectionRect(editor) ?? zeroRect(),
+      editor.view.dom,
+    );
+    const attachment = attachFloating({
+      reference,
+      floating,
+      placement: "top",
+      fallbackPlacements: ["bottom"],
+      gap: 8,
+      padding: 8,
+      maxWidth: 360,
+      maxHeight: 160,
+      isVisible: () => isSelectionVisible(editor),
+      onPosition: (placement: Placement) => {
+        const next = placement.startsWith("bottom") ? "bottom" : "top";
+        if (bubblePlacement() !== next) setBubblePlacement(next);
+        linkFloating?.update();
+      },
+    });
+    bubbleFloating?.destroy();
+    bubbleFloating = attachment;
+    onCleanup(() => {
+      attachment.destroy();
+      if (bubbleFloating === attachment) bubbleFloating = undefined;
+    });
+  });
+
+  createEffect(() => {
+    const isReady = ready();
+    const open = linkOpen();
+    const bubbleElement = bubbleEl();
+    const floating = linkEl();
+    const editor = instance;
+    if (!isReady || !open || !bubbleElement || !floating || !editor) {
+      linkFloating?.destroy();
+      linkFloating = undefined;
+      return;
+    }
+
+    const bubbleOnBottom = bubblePlacement() === "bottom";
+    const placement: Placement = bubbleOnBottom ? "bottom" : "top";
+    const fallbackPlacements: Placement[] = bubbleOnBottom ? ["top"] : ["bottom"];
+    const reference = createVirtualReference(
+      () => bubbleElement.getBoundingClientRect(),
+      editor.view.dom,
+    );
+    const attachment = attachFloating({
+      reference,
+      floating,
+      placement,
+      fallbackPlacements,
+      gap: 6,
+      padding: 8,
+      maxWidth: 340,
+      maxHeight: 120,
+      isVisible: () => isSelectionVisible(editor),
+    });
+    linkFloating?.destroy();
+    linkFloating = attachment;
+    onCleanup(() => {
+      attachment.destroy();
+      if (linkFloating === attachment) linkFloating = undefined;
+    });
+  });
+
+  createEffect(() => {
+    const isReady = ready();
+    const open = slashOpen();
+    const floating = slashEl();
+    const editor = instance;
+    if (!isReady || !open || !floating || !editor) {
+      slashFloating?.destroy();
+      slashFloating = undefined;
+      return;
+    }
+
+    const reference = createVirtualReference(() => {
+      const state = slash();
+      if (!state) return zeroRect();
+      try {
+        const max = editor.state.doc.content.size;
+        const pos = Math.max(0, Math.min(state.anchor, max));
+        return caretRectFromCoords(editor.view.coordsAtPos(pos));
+      } catch {
+        return zeroRect();
+      }
+    }, editor.view.dom);
+    const attachment = attachFloating({
+      reference,
+      floating,
+      placement: "bottom-start",
+      fallbackPlacements: ["top-start"],
+      gap: 6,
+      padding: 8,
+      maxWidth: 320,
+      maxHeight: 320,
+      isVisible: () => {
+        if (!slash()) return false;
+        return isRectVisibleInContainer(
+          reference.getBoundingClientRect(),
+          mount.getBoundingClientRect(),
+          { width: window.innerWidth, height: window.innerHeight },
+        );
+      },
+    });
+    slashFloating?.destroy();
+    slashFloating = attachment;
+    onCleanup(() => {
+      attachment.destroy();
+      if (slashFloating === attachment) slashFloating = undefined;
+    });
+  });
+
+  createEffect(() => {
+    selectionTick();
+    slash();
+    bubbleFloating?.update();
+    linkFloating?.update();
+    slashFloating?.update();
+  });
+
+  createEffect(() => {
+    if (!slash()) return;
+    const index = slashIndex();
+    const menu = slashMenuEl;
+    if (!menu) return;
+    const item = menu.querySelector<HTMLElement>(`[data-slash-index="${index}"]`);
+    if (!item) return;
+    const next = revealScrollTop(
+      menu.scrollTop,
+      menu.clientHeight,
+      item.offsetTop,
+      item.offsetTop + item.offsetHeight,
+    );
+    if (next !== menu.scrollTop) menu.scrollTop = next;
+  });
+
   onCleanup(() => {
+    bubbleFloating?.destroy();
+    linkFloating?.destroy();
+    slashFloating?.destroy();
+    bubbleFloating = undefined;
+    linkFloating = undefined;
+    slashFloating = undefined;
     instance?.destroy();
     instance = undefined;
+    setReady(false);
   });
 
   const markActive = (mark: string) => {
@@ -359,73 +567,80 @@ export function Editor(props: EditorProps) {
   };
 
   return (
-    <div class="relative flex min-h-0 flex-1 flex-col">
+    <div
+      ref={(element) => {
+        root = element;
+      }}
+      class="relative flex min-h-0 min-w-0 flex-1 flex-col"
+    >
       <div
         ref={(element) => {
           mount = element;
         }}
-        class="min-h-0 flex-1 overflow-y-auto px-10 pb-24 pt-6"
+        class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-10 pb-24 pt-6"
         classList={{ "focus-mode": props.focusMode }}
       />
 
       <Show when={bubble()}>
-        {(position) => (
-          <div
-            class="fixed z-30 flex items-center gap-0.5 rounded-md border border-line bg-surface px-1 py-0.5 shadow-lg"
-            style={{
-              top: `${position().top}px`,
-              left: `${position().left}px`,
-              transform: "translateX(-50%)",
-            }}
-            role="toolbar"
-            aria-label="Text formatting"
-          >
-            <MarkButton
-              label="B"
-              title="Bold (⌘B)"
-              active={markActive("bold")}
-              onClick={() => instance?.chain().focus().toggleBold().run()}
-            />
-            <MarkButton
-              label="I"
-              title="Italic (⌘I)"
-              active={markActive("italic")}
-              onClick={() => instance?.chain().focus().toggleItalic().run()}
-            />
-            <MarkButton
-              label="S"
-              title="Strikethrough"
-              active={markActive("strike")}
-              onClick={() => instance?.chain().focus().toggleStrike().run()}
-            />
-            <MarkButton
-              label="<>"
-              title="Inline code"
-              active={markActive("code")}
-              onClick={() => instance?.chain().focus().toggleCode().run()}
-            />
-            <MarkButton
-              label="Link"
-              title="Link"
-              active={markActive("link")}
-              onClick={() => setLinkOpen((open) => !open)}
-            />
-          </div>
-        )}
+        <div
+          ref={(element) => setBubbleEl(element)}
+          class="editor-floating format-bubble"
+          role="toolbar"
+          aria-label="Text formatting"
+        >
+          <MarkButton
+            label="Bold"
+            title="Bold (⌘B)"
+            icon="bold"
+            active={markActive("bold")}
+            onClick={() => instance?.chain().focus().toggleBold().run()}
+          />
+          <MarkButton
+            label="Italic"
+            title="Italic (⌘I)"
+            icon="italic"
+            active={markActive("italic")}
+            onClick={() => instance?.chain().focus().toggleItalic().run()}
+          />
+          <MarkButton
+            label="Strikethrough"
+            title="Strikethrough"
+            icon="strikethrough"
+            active={markActive("strike")}
+            onClick={() => instance?.chain().focus().toggleStrike().run()}
+          />
+          <MarkButton
+            label="Inline code"
+            title="Inline code"
+            icon="code"
+            active={markActive("code")}
+            onClick={() => instance?.chain().focus().toggleCode().run()}
+          />
+          <MarkButton
+            label="Link"
+            title="Link"
+            icon="link"
+            active={markActive("link")}
+            pressed={false}
+            expanded={linkOpen()}
+            onClick={() => setLinkOpen((open) => !open)}
+          />
+        </div>
       </Show>
 
       <Show when={linkOpen() && bubble()}>
         <div
-          class="fixed z-40 flex items-center gap-1 rounded-md border border-line bg-surface px-2 py-1 shadow-lg"
-          style={{
-            top: `${(bubble()?.top ?? 0) - 38}px`,
-            left: `${bubble()?.left ?? 0}px`,
-            transform: "translateX(-50%)",
-          }}
+          ref={(element) => setLinkEl(element)}
+          class="editor-floating link-popover"
+          role="dialog"
+          aria-label="Edit link"
         >
           <input
-            class="w-48 rounded border border-line bg-canvas px-1.5 py-0.5 text-xs outline-none"
+            class="link-input"
             placeholder="https://…"
+            aria-label="Link URL"
+            spellcheck={false}
+            autocomplete="off"
             value={instance?.getAttributes("link")["href"] ?? ""}
             onKeyDown={(event) => {
               if (isImeComposing(event)) return;
@@ -441,47 +656,51 @@ export function Editor(props: EditorProps) {
               }
             }}
           />
-          <button
-            class="rounded px-1 text-[11px] text-ink-muted hover:text-ink"
-            onClick={() => setLinkOpen(false)}
-          >
+          <Button variant="ghost" size="sm" onClick={() => setLinkOpen(false)}>
             Done
-          </button>
+          </Button>
         </div>
       </Show>
 
       <Show when={slash()}>
-        {(state) => (
-          <div
-            class="fixed z-40 w-56 overflow-hidden rounded-md border border-line bg-surface py-1 shadow-xl"
-            style={{ top: `${state().top}px`, left: `${state().left}px` }}
-            role="listbox"
-            aria-label="Insert block"
+        <div
+          ref={(element) => {
+            slashMenuEl = element;
+            setSlashEl(element);
+          }}
+          class="editor-floating slash-menu"
+          role="listbox"
+          aria-label="Insert block"
+          aria-activedescendant={
+            commands().length > 0
+              ? `slash-option-${commands()[slashIndex()]?.id ?? ""}`
+              : undefined
+          }
+        >
+          <Show
+            when={commands().length > 0}
+            fallback={<p class="slash-empty">No match</p>}
           >
-            <Show
-              when={commands().length > 0}
-              fallback={<p class="px-3 py-2 text-[11px] text-ink-muted">No match</p>}
-            >
-              <For each={commands()}>
-                {(command, index) => (
-                  <button
-                    class="flex w-full items-baseline gap-2 px-3 py-1 text-left"
-                    classList={{ "bg-line/60": index() === slashIndex() }}
-                    role="option"
-                    aria-selected={index() === slashIndex()}
-                    onMouseEnter={() => setSlashIndex(index())}
-                    onClick={() => applyCommand(command)}
-                  >
-                    <span class="text-xs">{command.label}</span>
-                    <span class="truncate text-[10px] text-ink-muted">
-                      {command.hint}
-                    </span>
-                  </button>
-                )}
-              </For>
-            </Show>
-          </div>
-        )}
+            <For each={commands()}>
+              {(command, index) => (
+                <button
+                  type="button"
+                  id={`slash-option-${command.id}`}
+                  class="slash-option"
+                  data-slash-index={index()}
+                  role="option"
+                  aria-selected={index() === slashIndex()}
+                  onMouseEnter={() => setSlashIndex(index())}
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => applyCommand(command)}
+                >
+                  <span class="slash-option-label">{command.label}</span>
+                  <span class="slash-option-hint">{command.hint}</span>
+                </button>
+              )}
+            </For>
+          </Show>
+        </div>
       </Show>
     </div>
   );
@@ -490,21 +709,26 @@ export function Editor(props: EditorProps) {
 function MarkButton(props: {
   label: string;
   title: string;
+  icon: IconName;
   active: boolean;
+  pressed?: boolean;
+  expanded?: boolean;
   onClick: () => void;
 }) {
   return (
     <button
-      class="min-w-6 rounded px-1.5 py-0.5 text-[11px] font-medium"
-      classList={{
-        "bg-accent/20 text-ink": props.active,
-        "text-ink-muted hover:bg-line/60 hover:text-ink": !props.active,
-      }}
+      type="button"
+      class="format-button"
+      aria-label={props.label}
+      aria-pressed={props.pressed === false ? undefined : props.active}
+      aria-expanded={props.expanded}
+      data-active={props.active ? "true" : undefined}
+      data-open={props.expanded ? "true" : undefined}
       title={props.title}
       onMouseDown={(event) => event.preventDefault()}
       onClick={props.onClick}
     >
-      {props.label}
+      <Icon name={props.icon} size={16} />
     </button>
   );
 }
