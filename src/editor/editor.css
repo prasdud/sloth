@@ -10,6 +10,10 @@
   word-break: break-word;
 }
 
+.sloth-prose:focus-visible {
+  outline: none;
+}
+
 .sloth-prose > * + * {
   margin-top: 0.7em;
 }
