@@ -7,21 +7,18 @@ import {
   onCleanup,
   onMount,
   Show,
-  type JSX,
 } from "solid-js";
 
-import { AI_RUN_BUSY, activeAiRun, beginAiRun, endAiRun } from "../ai/run";
 import { toDomainError } from "../lib/errors";
-import { isImeComposing } from "../lib/keyboard";
-import {
-  ai,
-  api,
-  type AiEvent,
-  type BackupFile,
-  type LibraryHealth,
-  type Prompts,
-} from "../lib/ipc";
+import { ai, api, type BackupFile, type LibraryHealth, type Prompts } from "../lib/ipc";
 import { Button } from "../ui/Button";
+import { Dialog, DialogActions } from "../ui/Dialog";
+import { Field } from "../ui/Field";
+import { Icon } from "../ui/Icon";
+import { Modal } from "../ui/Modal";
+import { Notice } from "../ui/Notice";
+import { EmptyState } from "../ui/Panel";
+import { PathText } from "../ui/PathText";
 import { baseUrlError, promptError } from "./validation";
 
 type Tab = "general" | "ai" | "prompts" | "data" | "about";
@@ -38,6 +35,14 @@ const PROVIDERS: Array<{ id: string; label: string }> = [
   { id: "deepseek", label: "DeepSeek" },
 ];
 
+const CONTROL_BASE =
+  "w-full rounded-lg border border-line bg-canvas px-2.5 text-ink outline-none transition-colors placeholder:text-ink-muted/70 focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-not-allowed disabled:opacity-60";
+const MONO_INPUT_CLASS = `h-8 ${CONTROL_BASE} font-mono text-xs`;
+const SELECT_CLASS = `h-8 ${CONTROL_BASE} pr-7 text-[13px]`;
+const TEXTAREA_CLASS = `h-56 min-h-40 max-h-96 w-full resize-y rounded-lg border border-line bg-canvas p-2.5 font-mono text-xs leading-relaxed text-ink outline-none transition-colors focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent`;
+const DANGER_ACTION =
+  "text-danger hover:border-danger/40 hover:bg-danger/10 hover:text-danger";
+
 export function Settings(props: {
   health: LibraryHealth;
   version: string;
@@ -45,68 +50,114 @@ export function Settings(props: {
   onKeyChange?: () => void;
 }) {
   const [tab, setTab] = createSignal<Tab>("general");
+  const [vertical, setVertical] = createSignal(
+    typeof window.matchMedia !== "function" ||
+      window.matchMedia("(min-width: 768px)").matches,
+  );
+  const tabRefs = new Map<Tab, HTMLButtonElement>();
 
   onMount(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (isImeComposing(event)) return;
-      if (event.key === "Escape") props.onClose();
-    };
-    window.addEventListener("keydown", onKey);
-    onCleanup(() => window.removeEventListener("keydown", onKey));
+    if (typeof window.matchMedia !== "function") return;
+    const media = window.matchMedia("(min-width: 768px)");
+    const update = () => setVertical(media.matches);
+    update();
+    media.addEventListener?.("change", update);
+    onCleanup(() => media.removeEventListener?.("change", update));
   });
 
+  const activeLabel = () => TABS.find((item) => item.id === tab())?.label ?? "";
+
+  const focusTab = (index: number) => {
+    const next = TABS[(index + TABS.length) % TABS.length];
+    if (!next) return;
+    setTab(next.id);
+    tabRefs.get(next.id)?.focus();
+  };
+
+  const handleTabKey = (event: KeyboardEvent, index: number) => {
+    if (event.key === "Home") {
+      event.preventDefault();
+      focusTab(0);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      focusTab(TABS.length - 1);
+    } else if (vertical() && event.key === "ArrowDown") {
+      event.preventDefault();
+      focusTab(index + 1);
+    } else if (vertical() && event.key === "ArrowUp") {
+      event.preventDefault();
+      focusTab(index - 1);
+    } else if (!vertical() && event.key === "ArrowRight") {
+      event.preventDefault();
+      focusTab(index + 1);
+    } else if (!vertical() && event.key === "ArrowLeft") {
+      event.preventDefault();
+      focusTab(index - 1);
+    }
+  };
+
   return (
-    <div
-      class="fixed inset-0 z-50 flex items-center justify-center bg-black/35 p-6"
-      onClick={props.onClose}
-      role="presentation"
+    <Modal
+      label="Settings"
+      class="flex h-[min(36rem,calc(100vh-3rem))] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-2xl md:flex-row"
+      onClose={props.onClose}
     >
-      <div
-        class="flex h-[34rem] w-full max-w-2xl overflow-hidden rounded-xl border border-line bg-surface shadow-2xl"
-        role="dialog"
-        aria-modal="true"
-        aria-label="Settings"
-        onClick={(event) => event.stopPropagation()}
+      <nav
+        class="flex shrink-0 gap-1 overflow-x-auto border-b border-line bg-canvas/60 p-2 md:w-40 md:flex-col md:overflow-x-visible md:overflow-y-auto md:border-b-0 md:border-r"
+        role="tablist"
+        aria-label="Settings sections"
+        aria-orientation={vertical() ? "vertical" : "horizontal"}
       >
-        <nav
-          class="w-40 shrink-0 border-r border-line bg-canvas/60 p-2"
-          role="tablist"
-          aria-label="Settings sections"
-        >
-          <For each={TABS}>
-            {(item) => (
-              <button
-                class="mb-0.5 block w-full rounded px-2 py-1 text-left text-xs"
-                classList={{
-                  "bg-line/70 text-ink": tab() === item.id,
-                  "text-ink-muted hover:bg-line/40 hover:text-ink": tab() !== item.id,
-                }}
-                id={`settings-tab-${item.id}`}
-                role="tab"
-                aria-selected={tab() === item.id}
-                aria-controls={`settings-panel-${item.id}`}
-                onClick={() => setTab(item.id)}
-              >
-                {item.label}
-              </button>
-            )}
-          </For>
-        </nav>
+        <For each={TABS}>
+          {(item, index) => (
+            <button
+              ref={(element) => {
+                tabRefs.set(item.id, element);
+              }}
+              class="shrink-0 rounded-md px-2.5 py-1.5 text-left text-xs whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent md:w-full"
+              classList={{
+                "bg-line/70 font-medium text-ink": tab() === item.id,
+                "text-ink-muted hover:bg-line/40 hover:text-ink": tab() !== item.id,
+              }}
+              type="button"
+              id={`settings-tab-${item.id}`}
+              role="tab"
+              aria-selected={tab() === item.id}
+              aria-controls={`settings-panel-${item.id}`}
+              tabIndex={tab() === item.id ? 0 : -1}
+              onClick={() => setTab(item.id)}
+              onKeyDown={(event) => handleTabKey(event, index())}
+            >
+              {item.label}
+            </button>
+          )}
+        </For>
+      </nav>
 
-        <div class="flex min-w-0 flex-1 flex-col">
-          <div class="flex items-center justify-between border-b border-line px-4 py-2">
-            <h2 class="text-sm font-semibold">Settings</h2>
-            <Button variant="ghost" onClick={props.onClose}>
-              Close
-            </Button>
-          </div>
-
-          <div
-            class="min-h-0 flex-1 overflow-y-auto p-4"
-            role="tabpanel"
-            id={`settings-panel-${tab()}`}
-            aria-labelledby={`settings-tab-${tab()}`}
+      <div class="flex min-h-0 min-w-0 flex-1 flex-col">
+        <header class="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-line px-4">
+          <h2 class="text-xs font-semibold tracking-normal text-ink">Settings</h2>
+          <Button
+            variant="ghost"
+            class="!size-7 !p-0"
+            aria-label="Close settings"
+            title="Close"
+            onClick={props.onClose}
           >
+            <Icon name="close" size={15} />
+          </Button>
+        </header>
+
+        <div
+          class="min-h-0 flex-1 overflow-y-auto px-5 py-4"
+          role="tabpanel"
+          id={`settings-panel-${tab()}`}
+          aria-labelledby={`settings-tab-${tab()}`}
+        >
+          <h3 class="text-[15px] font-semibold tracking-tight text-ink">
+            {activeLabel()}
+          </h3>
+          <div class="mt-4">
             <Show when={tab() === "general"}>
               <GeneralTab health={props.health} />
             </Show>
@@ -125,19 +176,7 @@ export function Settings(props: {
           </div>
         </div>
       </div>
-    </div>
-  );
-}
-
-function Field(props: { label: string; hint?: string; children: JSX.Element }) {
-  return (
-    <label class="mb-3 block">
-      <span class="mb-1 block text-[11px] font-medium text-ink-muted">{props.label}</span>
-      {props.children}
-      <Show when={props.hint}>
-        <span class="mt-1 block text-[10px] text-ink-muted">{props.hint}</span>
-      </Show>
-    </label>
+    </Modal>
   );
 }
 
@@ -157,20 +196,26 @@ function GeneralTab(props: { health: LibraryHealth }) {
   };
 
   return (
-    <div>
-      <Field label="Library">
-        <p class="break-all font-mono text-[11px]">{props.health.libraryPath}</p>
+    <div class="space-y-5">
+      <Field label="Library" hint="Notes and backups are stored in this folder.">
+        <PathText value={props.health.libraryPath} class="w-full" />
       </Field>
+
       <Field label="Theme" hint="Applies immediately and is remembered per library.">
-        <div class="flex gap-1" role="group" aria-label="Theme">
+        <div
+          class="inline-flex rounded-lg border border-line bg-canvas p-0.5"
+          role="group"
+          aria-label="Theme"
+        >
           <For each={["system", "light", "dark"]}>
             {(option) => (
               <button
-                class="rounded border px-2 py-1 text-[11px] capitalize"
+                class="h-7 rounded-md px-3 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 classList={{
-                  "border-accent bg-accent/10": theme() === option,
-                  "border-line hover:bg-line/40": theme() !== option,
+                  "bg-accent text-accent-contrast shadow-sm": theme() === option,
+                  "text-ink-muted hover:bg-line/45 hover:text-ink": theme() !== option,
                 }}
+                type="button"
                 aria-pressed={theme() === option}
                 onClick={() => void applyTheme(option)}
               >
@@ -180,12 +225,15 @@ function GeneralTab(props: { health: LibraryHealth }) {
           </For>
         </div>
       </Field>
-      <p class="text-[11px] text-ink-muted">
+
+      <p class="border-t border-line pt-4 text-xs leading-relaxed text-ink-muted">
         No account, no telemetry. Network access is limited to the provider you configure.
       </p>
     </div>
   );
 }
+
+type ProviderBusy = "settings" | "key" | "delete" | "check" | null;
 
 function ProviderTab(props: { onKeyChange?: () => void }) {
   const [settings] = createResource(() => ai.settings());
@@ -197,6 +245,7 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
   const [message, setMessage] = createSignal<string | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const [busyAction, setBusyAction] = createSignal<ProviderBusy>(null);
   const urlError = () => baseUrlError(baseUrl());
 
   const providerKnown = () => {
@@ -223,6 +272,7 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
 
   const saveSettings = async () => {
     setBusy(true);
+    setBusyAction("settings");
     setError(null);
     setMessage(null);
     try {
@@ -232,11 +282,13 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
       setError(toDomainError(caught).message);
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const saveKey = async () => {
     setBusy(true);
+    setBusyAction("key");
     setError(null);
     setMessage(null);
     try {
@@ -249,11 +301,13 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
       setError(toDomainError(caught).message);
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const deleteKey = async () => {
     setBusy(true);
+    setBusyAction("delete");
     try {
       await ai.deleteKey();
       setMessage("Key removed.");
@@ -263,11 +317,13 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
       setError(toDomainError(caught).message);
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const checkKey = async () => {
     setBusy(true);
+    setBusyAction("check");
     setError(null);
     setMessage(null);
     try {
@@ -277,30 +333,46 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
       setError(toDomainError(caught).message);
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
   return (
-    <div>
-      <div class="mb-4 flex items-center gap-2">
-        <span
-          class="size-2 rounded-full"
-          aria-hidden="true"
-          classList={{
-            "bg-accent": keyStatus()?.configured ?? false,
-            "bg-line": !(keyStatus()?.configured ?? false),
-          }}
-        />
-        <span class="text-xs">
-          {keyStatus()?.configured ? "Key configured" : "No key configured"}
+    <div class="space-y-4" aria-busy={busy()}>
+      <div class="flex flex-wrap items-center gap-2 rounded-lg border border-line bg-canvas/60 px-3 py-2">
+        <span class="flex items-center gap-2 text-xs">
+          <span
+            class="size-2 shrink-0 rounded-full"
+            aria-hidden="true"
+            classList={{
+              "bg-accent": keyStatus()?.configured ?? false,
+              "bg-ink-muted/40": !(keyStatus()?.configured ?? false),
+            }}
+          />
+          <span class="font-medium text-ink">
+            {keyStatus()?.configured ? "Key configured" : "No key configured"}
+          </span>
         </span>
         <Show when={keyStatus()?.configured}>
-          <Button variant="ghost" onClick={() => void deleteKey()} disabled={busy()}>
-            Remove
-          </Button>
-          <Button variant="ghost" onClick={() => void checkKey()} disabled={busy()}>
-            Check key
-          </Button>
+          <div class="ml-auto flex flex-wrap items-center gap-1.5">
+            <Button
+              variant="secondary"
+              class={DANGER_ACTION}
+              disabled={busy()}
+              aria-busy={busyAction() === "delete"}
+              onClick={() => void deleteKey()}
+            >
+              {busyAction() === "delete" ? "Removing…" : "Remove"}
+            </Button>
+            <Button
+              variant="secondary"
+              disabled={busy()}
+              aria-busy={busyAction() === "check"}
+              onClick={() => void checkKey()}
+            >
+              {busyAction() === "check" ? "Checking…" : "Check key"}
+            </Button>
+          </div>
         </Show>
       </div>
 
@@ -308,10 +380,10 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
         label="API key"
         hint="Stored in the Keychain. Never written to the database or logs."
       >
-        <div class="flex gap-1">
+        <div class="flex flex-wrap items-center gap-2">
           <input
             type="password"
-            class="min-w-0 flex-1 rounded border border-line bg-canvas px-2 py-1 font-mono text-xs outline-none focus:border-accent"
+            class={`min-w-[12rem] flex-1 ${MONO_INPUT_CLASS}`}
             placeholder="sk-…"
             value={key()}
             autocomplete="off"
@@ -320,23 +392,24 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
           <Button
             variant="solid"
             disabled={busy() || key().trim().length < 8}
+            aria-busy={busyAction() === "key"}
             onClick={() => void saveKey()}
           >
-            Save key
+            {busyAction() === "key" ? "Saving…" : "Save key"}
           </Button>
         </div>
       </Field>
 
       <Show when={!providerKnown()}>
-        <p class="mb-3 text-[11px] text-danger">
+        <Notice variant="danger" class="rounded-lg border">
           Unknown AI provider “{settings()?.provider}”. AI actions are disabled. Select a
           valid provider; saving these settings resets it to DeepSeek.
-        </p>
+        </Notice>
       </Show>
 
       <Field label="Provider" hint="DeepSeek is the only provider in this version.">
         <select
-          class="w-full rounded border border-line bg-canvas px-2 py-1 text-[11px] outline-none disabled:opacity-60"
+          class={SELECT_CLASS}
           disabled
           value={settings()?.provider ?? PROVIDERS[0]?.id ?? "deepseek"}
         >
@@ -346,132 +419,55 @@ function ProviderTab(props: { onKeyChange?: () => void }) {
         </select>
       </Field>
 
-      <div class="mb-3 grid grid-cols-2 gap-2">
-        <div>
-          <span class="mb-1 block text-[11px] font-medium text-ink-muted">Base URL</span>
+      <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <Field label="Base URL">
           <input
-            class="w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-[11px] outline-none focus:border-accent"
+            class={MONO_INPUT_CLASS}
             value={baseUrl()}
-            aria-label="Base URL"
             aria-invalid={urlError() !== null}
             onInput={(event) => setBaseUrl(event.currentTarget.value)}
           />
           <Show when={settings() !== undefined ? urlError() : null}>
             {(text) => (
-              <span class="mt-1 block text-[10px] text-danger" role="alert">
+              <span class="mt-1.5 block text-xs text-danger" role="alert">
                 {text()}
               </span>
             )}
           </Show>
-        </div>
-        <div>
-          <span class="mb-1 block text-[11px] font-medium text-ink-muted">Model</span>
+        </Field>
+        <Field label="Model">
           <input
-            class="w-full rounded border border-line bg-canvas px-2 py-1 font-mono text-[11px] outline-none focus:border-accent"
+            class={MONO_INPUT_CLASS}
             value={model()}
-            aria-label="Model"
             onInput={(event) => setModel(event.currentTarget.value)}
           />
-        </div>
+        </Field>
       </div>
 
-      <Button
-        disabled={busy() || urlError() !== null}
-        onClick={() => void saveSettings()}
-      >
-        Save provider settings
-      </Button>
+      <div class="flex flex-wrap items-center gap-2">
+        <Button
+          variant="solid"
+          disabled={busy() || urlError() !== null}
+          aria-busy={busyAction() === "settings"}
+          onClick={() => void saveSettings()}
+        >
+          {busyAction() === "settings" ? "Saving…" : "Save provider settings"}
+        </Button>
+      </div>
 
       <Show when={message()}>
         {(text) => (
-          <p class="mt-3 text-[11px] text-accent" role="status">
+          <Notice variant="success" class="rounded-lg border">
             {text()}
-          </p>
+          </Notice>
         )}
       </Show>
       <Show when={error()}>
         {(text) => (
-          <p class="mt-3 text-[11px] text-danger" role="alert">
+          <Notice variant="danger" class="rounded-lg border">
             {text()}
-          </p>
+          </Notice>
         )}
-      </Show>
-
-      <Show when={keyStatus()?.configured}>
-        <DebugStream />
-      </Show>
-    </div>
-  );
-}
-
-function DebugStream() {
-  const [lines, setLines] = createSignal<string[]>([]);
-  const [status, setStatus] = createSignal<"idle" | "streaming" | "done" | "failed">(
-    "idle",
-  );
-
-  const start = async () => {
-    setLines([]);
-    if (!beginAiRun("test")) {
-      setStatus("failed");
-      setLines([`✕ ${AI_RUN_BUSY}`]);
-      return;
-    }
-    setStatus("streaming");
-
-    const handle = (event: AiEvent) => {
-      if (event.type === "line") setLines((current) => [...current, event.line]);
-      if (event.type === "finished") setStatus("done");
-      if (event.type === "cancelled") setStatus("done");
-      if (event.type === "failed") {
-        setStatus("failed");
-        setLines((current) => [...current, `✕ ${event.code}: ${event.message}`]);
-      }
-    };
-
-    try {
-      await ai.stream(
-        {
-          system:
-            'You are a connectivity test for an editor. Reply with exactly one JSONL object: {"type":"pong"}.',
-          payload: '{"type":"ping"}',
-        },
-        handle,
-      );
-    } catch (caught) {
-      setStatus("failed");
-      setLines((current) => [...current, `✕ ${toDomainError(caught).message}`]);
-    } finally {
-      endAiRun();
-    }
-  };
-
-  return (
-    <div class="mt-5 border-t border-line pt-3">
-      <p class="text-[11px] font-medium text-ink-muted">Developer: stream test</p>
-      <p class="mb-2 mt-0.5 text-[10px] text-ink-muted">
-        Temporary pane for verifying streaming and cancellation. It disappears once Review
-        and Refactor use the same channel.
-      </p>
-      <div class="flex gap-1">
-        <Button
-          disabled={status() === "streaming" || activeAiRun() !== null}
-          title={
-            activeAiRun() !== null && activeAiRun() !== "test" ? AI_RUN_BUSY : undefined
-          }
-          onClick={() => void start()}
-        >
-          Send test
-        </Button>
-        <Button disabled={status() !== "streaming"} onClick={() => void ai.cancel()}>
-          Cancel
-        </Button>
-        <span class="self-center text-[10px] text-ink-muted">{status()}</span>
-      </div>
-      <Show when={lines().length > 0}>
-        <pre class="mt-2 max-h-32 overflow-auto rounded border border-line bg-canvas p-2 font-mono text-[10px] leading-relaxed">
-          {lines().join("\n")}
-        </pre>
       </Show>
     </div>
   );
@@ -523,26 +519,33 @@ function PromptsTab() {
   const validation = () => (prompts() ? promptError(draft()) : null);
 
   return (
-    <div>
-      <div class="mb-2 flex items-center gap-1">
-        <For each={["review", "refactor"] as const}>
-          {(option) => (
-            <button
-              class="rounded border px-2 py-1 text-[11px] capitalize"
-              classList={{
-                "border-accent bg-accent/10": kind() === option,
-                "border-line hover:bg-line/40": kind() !== option,
-              }}
-              aria-pressed={kind() === option}
-              onClick={() => select(option)}
-            >
-              {option}
-            </button>
-          )}
-        </For>
+    <div class="space-y-3">
+      <div class="flex flex-wrap items-center gap-2">
+        <div
+          class="inline-flex rounded-lg border border-line bg-canvas p-0.5"
+          role="group"
+          aria-label="Prompt type"
+        >
+          <For each={["review", "refactor"] as const}>
+            {(option) => (
+              <button
+                class="h-7 rounded-md px-3 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+                classList={{
+                  "bg-accent text-accent-contrast shadow-sm": kind() === option,
+                  "text-ink-muted hover:bg-line/45 hover:text-ink": kind() !== option,
+                }}
+                type="button"
+                aria-pressed={kind() === option}
+                onClick={() => select(option)}
+              >
+                {option}
+              </button>
+            )}
+          </For>
+        </div>
         <Show when={current()}>
           {(prompt) => (
-            <span class="ml-auto text-[10px] text-ink-muted">
+            <span class="ml-auto text-xs text-ink-muted">
               {prompt().isDefault ? "shipped default" : "customised"}
             </span>
           )}
@@ -550,7 +553,7 @@ function PromptsTab() {
       </div>
 
       <textarea
-        class="h-56 w-full resize-none rounded border border-line bg-canvas p-2 font-mono text-[11px] leading-relaxed outline-none focus:border-accent"
+        class={TEXTAREA_CLASS}
         value={draft()}
         aria-label={`${kind()} prompt`}
         onInput={(event) => setDraft(event.currentTarget.value)}
@@ -558,13 +561,13 @@ function PromptsTab() {
 
       <Show when={validation()}>
         {(text) => (
-          <p class="mt-2 text-[11px] text-danger" role="alert">
+          <Notice variant="danger" class="rounded-lg border">
             {text()}
-          </p>
+          </Notice>
         )}
       </Show>
 
-      <div class="mt-2 flex items-center gap-2">
+      <div class="flex flex-wrap items-center gap-2">
         <Button
           variant="solid"
           disabled={prompts() === null || validation() !== null}
@@ -572,50 +575,70 @@ function PromptsTab() {
         >
           Save prompt
         </Button>
-        <Button onClick={() => void reset()}>Reset to default</Button>
+        <Button variant="secondary" class={DANGER_ACTION} onClick={() => void reset()}>
+          Reset to default
+        </Button>
         <Show when={message()}>
-          {(text) => <span class="text-[10px] text-ink-muted">{text()}</span>}
+          {(text) => (
+            <Notice variant="success" class="min-w-0 flex-1 basis-48 rounded-lg border">
+              {text()}
+            </Notice>
+          )}
         </Show>
       </div>
     </div>
   );
 }
 
+type DataBusy = "backup" | "restore" | null;
+type DataNotice = { variant: "success" | "danger"; text: string };
+
 function DataTab(props: { health: LibraryHealth }) {
-  const [message, setMessage] = createSignal<string | null>(null);
+  const [notice, setNotice] = createSignal<DataNotice | null>(null);
   const [backups, { refetch }] = createResource<BackupFile[]>(() => api.backupList());
   const [busy, setBusy] = createSignal(false);
+  const [busyAction, setBusyAction] = createSignal<DataBusy>(null);
+  const [pendingRestore, setPendingRestore] = createSignal<BackupFile | null>(null);
 
   const backupNow = async () => {
     setBusy(true);
-    setMessage(null);
+    setBusyAction("backup");
+    setNotice(null);
     try {
       await api.backupNow();
       await refetch();
-      setMessage("Backup written to backups/.");
+      setNotice({ variant: "success", text: "Backup written to backups/." });
     } catch (caught) {
-      setMessage(`Backup failed: ${toDomainError(caught).message}`);
+      setNotice({
+        variant: "danger",
+        text: `Backup failed: ${toDomainError(caught).message}`,
+      });
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
   const restore = async (backup: BackupFile) => {
-    const confirmed = window.confirm(
-      `Replace the current library with ${backup.name}? A safety copy of the current database is kept first.`,
-    );
-    if (!confirmed) return;
-
+    setPendingRestore(null);
     setBusy(true);
-    setMessage(null);
+    setBusyAction("restore");
+    setNotice(null);
     try {
       const result = await api.backupRestore(backup.path);
-      setMessage(`Restored. Safety copy: ${result.safetyPath}`);
+      setNotice({
+        variant: "success",
+        text: `Restored. Safety copy: ${result.safetyPath}`,
+      });
       window.location.reload();
     } catch (caught) {
-      setMessage(`Restore failed: ${toDomainError(caught).message}`);
+      setNotice({
+        variant: "danger",
+        text: `Restore failed: ${toDomainError(caught).message}`,
+      });
     } finally {
       setBusy(false);
+      setBusyAction(null);
     }
   };
 
@@ -624,97 +647,173 @@ function DataTab(props: { health: LibraryHealth }) {
     if (!destination || Array.isArray(destination)) return;
     try {
       const summary = await api.libraryExport(destination);
-      setMessage(`Exported ${summary.pages} pages to ${summary.destination}.`);
+      setNotice({
+        variant: "success",
+        text: `Exported ${summary.pages} pages to ${summary.destination}.`,
+      });
     } catch (caught) {
-      setMessage(`Export failed: ${toDomainError(caught).message}`);
+      setNotice({
+        variant: "danger",
+        text: `Export failed: ${toDomainError(caught).message}`,
+      });
     }
   };
 
   return (
-    <div>
+    <div class="space-y-5" aria-busy={busy()}>
       <Field label="Database">
-        <p class="break-all font-mono text-[11px]">{props.health.databasePath}</p>
+        <PathText value={props.health.databasePath} class="w-full" />
       </Field>
       <Field label="Schema">
-        <p class="text-[11px]">
+        <p class="text-[13px] text-ink">
           v{props.health.schemaVersion} · {props.health.journalMode}
         </p>
       </Field>
-      <div class="flex gap-2">
+
+      <div class="flex flex-wrap items-center gap-2">
         <Button variant="solid" onClick={() => void exportLibrary()}>
           Export library as Markdown…
         </Button>
-        <Button disabled={busy()} onClick={() => void backupNow()}>
-          Backup now
+        <Button
+          variant="secondary"
+          disabled={busy()}
+          aria-busy={busyAction() === "backup"}
+          onClick={() => void backupNow()}
+        >
+          {busyAction() === "backup" ? "Backing up…" : "Backup now"}
         </Button>
       </div>
 
-      <Show when={message()}>
-        {(text) => <p class="mt-3 text-[11px] text-ink-muted">{text()}</p>}
+      <Show when={notice()}>
+        {(item) => (
+          <Notice variant={item().variant} class="rounded-lg border">
+            {item().text}
+          </Notice>
+        )}
       </Show>
 
-      <div class="mt-4 border-t border-line pt-3">
-        <p class="text-[11px] font-medium text-ink-muted">Backups</p>
-        <p class="mt-0.5 text-[10px] text-ink-muted">
-          Daily database copies and Markdown archives. Seven daily and four weekly are
-          kept; a running app backs up in the background on launch.
+      <div class="border-t border-line pt-4">
+        <h4 class="text-xs font-semibold text-ink">Backups</h4>
+        <p class="mt-1 text-xs leading-relaxed text-ink-muted">
+          Daily database copies and Markdown exports; keeps 7 daily and 4 weekly. A
+          running app backs up on launch.
         </p>
 
-        <Show
-          when={(backups() ?? []).length > 0}
-          fallback={<p class="mt-2 text-[10px] text-ink-muted">No backups yet.</p>}
-        >
-          <div class="mt-2 max-h-40 overflow-y-auto">
-            <For each={backups()}>
-              {(backup) => (
-                <div class="flex items-center gap-2 border-b border-line/50 py-1 text-[11px]">
-                  <span class="w-14 shrink-0 text-ink-muted">
-                    {backup.kind === "database" ? "Database" : "Export"}
-                  </span>
-                  <span class="min-w-0 flex-1 truncate font-mono text-[10px]">
-                    {backup.date}
-                  </span>
-                  <span class="shrink-0 text-[10px] text-ink-muted">
-                    {Math.max(1, Math.round(backup.sizeBytes / 1024))} KB
-                  </span>
-                  <Show when={backup.kind === "database"}>
-                    <button
-                      class="shrink-0 rounded px-1 text-[10px] text-accent hover:underline"
-                      disabled={busy()}
-                      onClick={() => void restore(backup)}
-                      aria-label={`Restore backup from ${backup.date}`}
-                    >
-                      Restore
-                    </button>
-                  </Show>
-                </div>
-              )}
-            </For>
-          </div>
+        <Show when={!backups.loading || backups() !== undefined}>
+          <Show when={backups.error}>
+            <Notice variant="danger" class="mt-3 rounded-lg border">
+              Couldn’t load backups.
+            </Notice>
+          </Show>
+          <Show when={backups()}>
+            {(list) => (
+              <Show
+                when={list().length > 0}
+                fallback={
+                  <EmptyState
+                    title="No backups yet"
+                    description="Use Backup now, or let Sloth Note back up when the app launches."
+                  />
+                }
+              >
+                <ul class="mt-3 divide-y divide-line/70 overflow-hidden rounded-lg border border-line">
+                  <For each={list()}>
+                    {(backup) => (
+                      <li class="flex flex-wrap items-center gap-x-3 gap-y-1.5 px-3 py-2 text-xs">
+                        <span class="w-16 shrink-0 font-medium text-ink-muted">
+                          {backup.kind === "database" ? "Database" : "Export"}
+                        </span>
+                        <span
+                          class="min-w-0 flex-1 truncate font-mono text-xs text-ink"
+                          title={backup.date}
+                        >
+                          {backup.date}
+                        </span>
+                        <span class="shrink-0 text-ink-muted">
+                          {Math.max(1, Math.round(backup.sizeBytes / 1024))} KB
+                        </span>
+                        <Show when={backup.kind === "database"}>
+                          <Button
+                            variant="secondary"
+                            disabled={busy()}
+                            aria-busy={busyAction() === "restore"}
+                            aria-label={`Restore backup from ${backup.date}`}
+                            onClick={() => setPendingRestore(backup)}
+                          >
+                            {busyAction() === "restore" ? "Restoring…" : "Restore"}
+                          </Button>
+                        </Show>
+                      </li>
+                    )}
+                  </For>
+                </ul>
+              </Show>
+            )}
+          </Show>
+        </Show>
+        <Show when={backups.loading && backups() === undefined && !backups.error}>
+          <p class="mt-3 text-xs text-ink-muted">Loading backups…</p>
         </Show>
       </div>
 
-      <p class="mt-3 text-[10px] text-ink-muted">
+      <p class="text-xs leading-relaxed text-ink-muted">
         Export is one-way. Restoring a backup never deletes the current database: a
         pre-restore copy is kept in backups/.
       </p>
+
+      <Show when={pendingRestore()}>
+        {(backup) => (
+          <Dialog
+            title="Restore this backup?"
+            description={`Replace the current library with ${backup().name}? A safety copy of the current database is kept first.`}
+            onClose={() => setPendingRestore(null)}
+          >
+            <DialogActions>
+              <Button variant="ghost" onClick={() => setPendingRestore(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="solid"
+                disabled={busy()}
+                onClick={() => void restore(backup())}
+              >
+                Restore backup
+              </Button>
+            </DialogActions>
+          </Dialog>
+        )}
+      </Show>
     </div>
   );
 }
 
 function AboutTab(props: { version: string }) {
   return (
-    <div class="text-xs leading-relaxed text-ink-muted">
-      <p class="text-sm font-semibold text-ink">Sloth Note v{props.version}</p>
-      <p class="mt-2">
-        A local-first writing app for people who think by rambling. The AI points, flags,
-        and reorganises your blocks; it never writes your prose.
-      </p>
-      <ul class="mt-3 space-y-1">
-        <li>MIT licensed.</li>
-        <li>No accounts, no telemetry, no analytics.</li>
-        <li>Notes live in a local SQLite library; Markdown export at any time.</li>
-        <li>Your API key lives in the macOS Keychain.</li>
+    <div class="space-y-5">
+      <div>
+        <p class="text-sm font-semibold text-ink">Sloth Note v{props.version}</p>
+        <p class="mt-2 max-w-prose text-[13px] leading-relaxed text-ink-muted">
+          A local-first writing app for people who think by rambling. The AI points,
+          flags, and reorganises your blocks; it never writes your prose.
+        </p>
+      </div>
+      <ul class="space-y-2.5 rounded-lg border border-line bg-canvas/50 p-4 text-xs leading-relaxed text-ink-muted">
+        <li class="flex gap-2">
+          <Icon name="check" size={14} class="mt-0.5 text-accent" />
+          <span>MIT licensed.</span>
+        </li>
+        <li class="flex gap-2">
+          <Icon name="check" size={14} class="mt-0.5 text-accent" />
+          <span>No accounts, no telemetry, no analytics.</span>
+        </li>
+        <li class="flex gap-2">
+          <Icon name="check" size={14} class="mt-0.5 text-accent" />
+          <span>Notes live in a local SQLite library; Markdown export at any time.</span>
+        </li>
+        <li class="flex gap-2">
+          <Icon name="check" size={14} class="mt-0.5 text-accent" />
+          <span>Your API key lives in the macOS Keychain.</span>
+        </li>
       </ul>
     </div>
   );
