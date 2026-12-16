@@ -343,7 +343,7 @@ export function Sidebar(props: SidebarProps) {
         <div class="grid grid-cols-4 gap-1">
           <Button
             variant="ghost"
-            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[10px] leading-none"
+            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[11px] leading-none"
             title="Import Markdown"
             aria-label="Import Markdown"
             disabled={busy()}
@@ -354,7 +354,7 @@ export function Sidebar(props: SidebarProps) {
           </Button>
           <Button
             variant="ghost"
-            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[10px] leading-none"
+            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[11px] leading-none"
             title="Export the library as Markdown"
             aria-label="Export the library as Markdown"
             disabled={busy()}
@@ -365,7 +365,7 @@ export function Sidebar(props: SidebarProps) {
           </Button>
           <Button
             variant={props.store.showTrash() ? "secondary" : "ghost"}
-            class={`!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[10px] leading-none ${
+            class={`!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[11px] leading-none ${
               props.store.showTrash() ? "!border-accent/40 !bg-accent/12 !text-ink" : ""
             }`}
             title="Trash"
@@ -378,7 +378,7 @@ export function Sidebar(props: SidebarProps) {
           </Button>
           <Button
             variant="ghost"
-            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[10px] leading-none"
+            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[11px] leading-none"
             title="Settings"
             aria-label="Settings"
             onClick={props.onOpenSettings}
@@ -480,13 +480,13 @@ function TreeRow(props: TreeRowProps) {
       ref={(element) => {
         rowRef = element;
       }}
-      class="group relative flex h-[30px] items-center gap-0.5 rounded-md pr-1 text-[13px] leading-none outline-none transition-colors hover:bg-line/35 focus-visible:bg-line/45 before:pointer-events-none before:absolute before:inset-x-1 before:top-0 before:z-10 before:h-0.5 before:rounded-full before:bg-accent after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:z-10 after:h-0.5 after:rounded-full after:bg-accent"
+      class="group relative flex h-[30px] items-center gap-0.5 rounded-md pr-1 text-[13px] leading-none outline-none transition-colors hover:bg-line/35 focus-visible:bg-line/45 before:pointer-events-none before:absolute before:inset-x-1 before:top-0 before:z-10 before:h-0.5 before:rounded-full after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:z-10 after:h-0.5 after:rounded-full"
       classList={{
         "bg-accent/12 text-ink hover:bg-accent/15": props.selected,
         "text-ink": !props.selected,
         "opacity-40": dragging(),
-        "before:content-['']": dropPosition() === "before",
-        "after:content-['']": dropPosition() === "after",
+        "before:content-[''] before:bg-accent": dropPosition() === "before",
+        "after:content-[''] after:bg-accent": dropPosition() === "after",
         "bg-accent/10 ring-1 ring-inset ring-accent": dropPosition() === "inside",
       }}
       style={{ "padding-left": `${props.depth * 14 + 4}px` }}
