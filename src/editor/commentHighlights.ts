@@ -141,17 +141,32 @@ export const CommentHighlights = Extension.create({
         state: {
           init: () => ({ comments: [], activeId: null }),
           apply: (transaction, value) => {
-            const meta = transaction.getMeta(commentHighlightsKey) as
-              HighlightMeta | undefined;
-
-            if (meta) {
+            const rawMeta = transaction.getMeta(commentHighlightsKey) as unknown;
+            if (rawMeta !== undefined && rawMeta !== null) {
+              const meta =
+                typeof rawMeta === "object" ? (rawMeta as Partial<HighlightMeta>) : {};
+              const anchors = Array.isArray(meta.comments)
+                ? meta.comments.filter(
+                    (anchor): anchor is CommentAnchor =>
+                      typeof anchor === "object" &&
+                      anchor !== null &&
+                      typeof anchor.id === "string" &&
+                      typeof anchor.blockId === "string" &&
+                      typeof anchor.quote === "string" &&
+                      typeof anchor.prefix === "string" &&
+                      typeof anchor.suffix === "string",
+                  )
+                : [];
               const resolved: ResolvedHighlight[] = [];
-              for (const anchor of meta.comments) {
+              for (const anchor of anchors) {
                 const range = findAnchorRange(transaction.doc, anchor);
                 if (!range) continue;
                 resolved.push({ id: anchor.id, ...range });
               }
-              return { comments: resolved, activeId: meta.activeId ?? null };
+              return {
+                comments: resolved,
+                activeId: typeof meta.activeId === "string" ? meta.activeId : null,
+              };
             }
 
             if (!transaction.docChanged || value.comments.length === 0) {

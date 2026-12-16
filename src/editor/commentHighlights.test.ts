@@ -1,7 +1,7 @@
 import { Editor } from "@tiptap/core";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { setCommentHighlights } from "./commentHighlights";
+import { commentHighlightsKey, setCommentHighlights } from "./commentHighlights";
 import { buildExtensions } from "./schema";
 
 const BLOCK_ID = "0193a5c2-0000-7000-8000-00000000000b";
@@ -94,6 +94,21 @@ describe("comment highlight decorations", () => {
     expect(editor.view.dom.querySelectorAll(".has-comment")).toHaveLength(0);
     const json = JSON.stringify(editor.getJSON());
     expect(json).not.toContain("has-comment");
+  });
+
+  it("ignores malformed or legacy meta payloads instead of crashing", () => {
+    editor = makeEditor();
+    expect(() =>
+      editor!.view.dispatch(
+        editor!.state.tr.setMeta(commentHighlightsKey, ["legacy-block-id"]),
+      ),
+    ).not.toThrow();
+    expect(() =>
+      editor!.view.dispatch(
+        editor!.state.tr.setMeta(commentHighlightsKey, { comments: "bad" }),
+      ),
+    ).not.toThrow();
+    expect(editor.view.dom.querySelectorAll(".has-comment")).toHaveLength(0);
   });
 
   it("highlights the whole block for an empty quote", () => {
