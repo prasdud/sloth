@@ -5,17 +5,31 @@ import { toDomainError } from "../lib/errors";
 import { api, type LibraryHealth, type LibraryState } from "../lib/ipc";
 import { Button } from "../ui/Button";
 import { Dialog, DialogActions } from "../ui/Dialog";
+import { Icon } from "../ui/Icon";
+import { Notice } from "../ui/Notice";
+import { PathText } from "../ui/PathText";
+
+type Pending = { key: string; label: "Opening…" | "Creating…" };
 
 export function Onboarding(props: {
   state: LibraryState;
   onOpened: (health: LibraryHealth) => void;
 }) {
-  const [busy, setBusy] = createSignal(false);
+  const [pending, setPending] = createSignal<Pending | null>(null);
   const [error, setError] = createSignal<string | null>(null);
   const [confirmPath, setConfirmPath] = createSignal<string | null>(null);
+  const busy = () => pending() !== null;
 
-  const openLibrary = async (path: string, create: boolean) => {
-    setBusy(true);
+  const pendingLabel = (key: string, idle: string) =>
+    pending()?.key === key ? pending()!.label : idle;
+
+  const openLibrary = async (
+    key: string,
+    path: string,
+    create: boolean,
+    label: Pending["label"],
+  ) => {
+    setPending({ key, label });
     setError(null);
     try {
       const health = await api.libraryOpen(path, create);
@@ -23,7 +37,7 @@ export function Onboarding(props: {
     } catch (caught) {
       setError(toDomainError(caught).message);
     } finally {
-      setBusy(false);
+      setPending(null);
     }
   };
 
@@ -37,8 +51,12 @@ export function Onboarding(props: {
 
     try {
       const inspection = await api.libraryInspect(selection);
-      if (inspection.hasDatabase || inspection.isEmpty) {
-        await openLibrary(inspection.path, true);
+      if (inspection.hasDatabase) {
+        await openLibrary("choose", inspection.path, true, "Opening…");
+        return;
+      }
+      if (inspection.isEmpty) {
+        await openLibrary("choose", inspection.path, true, "Creating…");
         return;
       }
       // A folder with files but no database: never initialise silently.
@@ -49,85 +67,163 @@ export function Onboarding(props: {
   };
 
   return (
-    <div class="flex h-full flex-col">
+    <div class="flex h-full min-h-0 flex-col">
       <div class="titlebar-drag h-10 shrink-0" aria-hidden="true" />
 
-      <div class="flex flex-1 items-center justify-center px-8 pb-16">
-        <div class="w-full max-w-md">
-          <h1 class="text-xl font-semibold tracking-tight">Sloth Note</h1>
-          <p class="mt-2 text-sm leading-relaxed text-ink-muted">
-            A local-first notebook for people who think by rambling. Your words stay
-            yours: the editor never rewrites them, and the AI only points, flags, and
-            reorganises.
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <div class="mx-auto flex min-h-full w-full max-w-lg flex-col justify-center px-6 py-5">
+          <header class="flex items-center gap-3">
+            <div
+              class="flex size-9 shrink-0 items-center justify-center rounded-xl bg-accent text-accent-contrast shadow-sm"
+              aria-hidden="true"
+            >
+              <Icon name="file" size={19} />
+            </div>
+            <div class="min-w-0">
+              <p class="text-[13px] font-semibold tracking-tight">Sloth Note</p>
+              <p class="text-xs text-ink-muted">
+                Local-first writing, without the ghostwriting.
+              </p>
+            </div>
+          </header>
+
+          <h1 class="mt-5 text-xl font-semibold tracking-tight">
+            A quiet place to think out loud.
+          </h1>
+          <p class="mt-1.5 text-sm leading-relaxed text-ink-muted">
+            Ramble freely, then let the AI flag weak claims and reorganise blocks. Every
+            sentence stays yours.
           </p>
 
-          <ul class="mt-4 space-y-1 text-xs text-ink-muted">
-            <li>No account. No subscription. No telemetry.</li>
-            <li>Notes live in a folder on this Mac. Markdown export at any time.</li>
-            <li>Bring your own API key later, when you want a review.</li>
+          <ul class="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-ink-muted">
+            <li class="flex items-center gap-1.5">
+              <Icon name="check" size={13} class="text-positive" />
+              No account or telemetry
+            </li>
+            <li class="flex items-center gap-1.5">
+              <Icon name="check" size={13} class="text-positive" />
+              Markdown export anytime
+            </li>
+            <li class="flex items-center gap-1.5">
+              <Icon name="check" size={13} class="text-positive" />
+              Bring your own AI key later
+            </li>
           </ul>
 
-          <div class="mt-8 rounded-lg border border-line bg-surface p-4">
-            <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-              Your library
-            </p>
-            <p class="mt-1 break-all font-mono text-xs">
-              {props.state.defaultDir ?? "Choose a folder to get started"}
-            </p>
+          <section
+            class="mt-5 rounded-xl border border-line bg-surface p-4 shadow-sm"
+            aria-label="Your library"
+          >
+            <div class="flex items-start gap-3">
+              <div class="flex size-8 shrink-0 items-center justify-center rounded-lg bg-surface-subtle text-ink-muted">
+                <Icon name="folder" size={16} />
+              </div>
+              <div class="min-w-0 flex-1">
+                <h2 class="text-[13px] font-semibold">Your library</h2>
+                <p class="mt-0.5 text-xs leading-relaxed text-ink-muted">
+                  Pages live in one folder on this Mac. You can choose a different folder
+                  anytime.
+                </p>
+              </div>
+            </div>
 
-            <div class="mt-4 flex flex-wrap gap-2">
+            <div class="mt-3 rounded-lg border border-line/70 bg-canvas/60 px-2.5 py-1.5">
+              <Show
+                when={props.state.defaultDir}
+                fallback={
+                  <p class="py-1 text-xs text-ink-muted">
+                    Choose a folder to get started.
+                  </p>
+                }
+              >
+                {(dir) => <PathText value={dir()} />}
+              </Show>
+            </div>
+
+            <div class="mt-3 flex flex-wrap items-center gap-2">
               <Show when={props.state.defaultDir}>
                 {(dir) => (
                   <Button
                     variant="solid"
+                    size="md"
                     disabled={busy()}
-                    onClick={() => void openLibrary(dir(), true)}
+                    onClick={() => void openLibrary("default", dir(), true, "Opening…")}
                   >
-                    Use this folder
+                    {pendingLabel("default", "Use this folder")}
                   </Button>
                 )}
               </Show>
-              <Button disabled={busy()} onClick={() => void chooseFolder()}>
-                Choose another folder…
+              <Button
+                variant="secondary"
+                size="md"
+                disabled={busy()}
+                onClick={() => void chooseFolder()}
+              >
+                {pendingLabel("choose", "Choose another folder…")}
               </Button>
             </div>
 
-            <Show when={error()}>
-              {(message) => (
-                <p class="mt-3 rounded border border-danger/40 bg-danger/8 px-2 py-1 text-[11px] text-danger">
-                  {message()}
+            <Show when={pending()?.key === "confirm" ? pending() : null}>
+              {(current) => (
+                <p
+                  class="mt-3 flex items-center gap-1.5 text-xs text-ink-muted"
+                  role="status"
+                  aria-live="polite"
+                >
+                  <Icon name="folder" size={14} />
+                  {current().label}
                 </p>
               )}
             </Show>
-          </div>
+
+            <Show when={error()}>
+              {(message) => (
+                <Notice variant="danger" class="mt-3 rounded-lg border">
+                  {message()}
+                </Notice>
+              )}
+            </Show>
+          </section>
 
           <Show when={props.state.recent.length > 0}>
-            <div class="mt-6">
-              <p class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-                Recent libraries
-              </p>
-              <div class="mt-2 space-y-1">
+            <section class="mt-5" aria-label="Recent libraries">
+              <h2 class="text-xs font-semibold text-ink-muted">Recent libraries</h2>
+              <ul class="mt-1.5 overflow-hidden rounded-xl border border-line bg-surface">
                 <For each={props.state.recent}>
-                  {(path) => (
-                    <button
-                      class="block w-full truncate rounded px-2 py-1 text-left font-mono text-[11px] text-ink-muted hover:bg-line/50 hover:text-ink"
-                      title={path}
-                      disabled={busy()}
-                      onClick={() => void openLibrary(path, false)}
-                    >
-                      {path}
-                    </button>
+                  {(path, index) => (
+                    <li classList={{ "border-t border-line/70": index() > 0 }}>
+                      <button
+                        type="button"
+                        class="flex w-full items-center gap-2 px-3 py-2 text-left transition-colors hover:bg-line/35 disabled:opacity-50"
+                        title={path}
+                        disabled={busy()}
+                        onClick={() =>
+                          void openLibrary(`recent:${path}`, path, false, "Opening…")
+                        }
+                      >
+                        <Icon name="folder" size={15} class="text-ink-muted" />
+                        <PathText value={path} copy={false} class="min-w-0 flex-1" />
+                        <Show
+                          when={pending()?.key === `recent:${path}`}
+                          fallback={
+                            <Icon name="chevron-right" size={14} class="text-ink-muted" />
+                          }
+                        >
+                          <span class="shrink-0 text-xs text-ink-muted">Opening…</span>
+                        </Show>
+                      </button>
+                    </li>
                   )}
                 </For>
-              </div>
-            </div>
+              </ul>
+            </section>
           </Show>
 
           <Show when={props.state.error}>
             {(message) => (
-              <p class="mt-4 text-[11px] text-ink-muted">
+              <Notice variant="danger" class="mt-4 rounded-lg border">
                 Last library could not be opened: {message()}
-              </p>
+              </Notice>
             )}
           </Show>
         </div>
@@ -147,7 +243,9 @@ export function Onboarding(props: {
                 onClick={() => {
                   const target = confirmPath();
                   setConfirmPath(null);
-                  if (target) void openLibrary(target, true);
+                  if (target) {
+                    void openLibrary("confirm", target, true, "Creating…");
+                  }
                 }}
               >
                 Create library here
