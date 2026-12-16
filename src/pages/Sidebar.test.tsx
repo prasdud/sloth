@@ -1,0 +1,308 @@
+import { createSignal } from "solid-js";
+import { render } from "solid-js/web";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+import type { PageSummary } from "../lib/ipc";
+import { Sidebar } from "./Sidebar";
+import type { PagesStore } from "./store";
+
+function summary(overrides: Partial<PageSummary> & { id: string }): PageSummary {
+  return {
+    parentId: null,
+    position: "V",
+    title: overrides.id,
+    createdAt: "2026-12-04T00:00:00Z",
+    updatedAt: "2026-12-04T00:00:00Z",
+    deletedAt: null,
+    ...overrides,
+  };
+}
+
+const ALPHA = summary({ id: "a", title: "Alpha", position: "V" });
+const BETA = summary({ id: "b", title: "Beta", parentId: "a", position: "V" });
+const GAMMA = summary({ id: "c", title: "Gamma", position: "W" });
+
+function createFakeStore(
+  options: {
+    showTrash?: boolean;
+    trash?: PageSummary[];
+    renameRejects?: boolean;
+  } = {},
+) {
+  const [pages] = createSignal<PageSummary[]>([ALPHA, BETA, GAMMA]);
+  const [trash] = createSignal<PageSummary[]>(options.trash ?? []);
+  const [expanded] = createSignal<Set<string>>(new Set(["a"]));
+  const [selectedId] = createSignal<string | null>("a");
+  const [showTrash, setShowTrash] = createSignal(options.showTrash ?? false);
+
+  const store = {
+    pages,
+    trash,
+    expanded,
+    selectedId,
+    showTrash,
+    setShowTrash: vi.fn((value: boolean) => setShowTrash(value)),
+    toggleExpand: vi.fn(),
+    select: vi.fn(async () => {}),
+    createPage: vi.fn(async () => {}),
+    renameInTree: vi.fn(async () => {
+      if (options.renameRejects) {
+        throw { code: "disk", message: "disk full" };
+      }
+    }),
+    duplicatePage: vi.fn(async () => {}),
+    movePage: vi.fn(async () => {}),
+    restorePage: vi.fn(async () => {}),
+    purgePage: vi.fn(async () => {}),
+    refresh: vi.fn(async () => {}),
+    expand: vi.fn(),
+  };
+
+  return {
+    store: store as unknown as PagesStore,
+    spies: store,
+  };
+}
+
+describe("Sidebar", () => {
+  let dispose: (() => void) | undefined;
+
+  afterEach(() => {
+    dispose?.();
+    dispose = undefined;
+    document.body.innerHTML = "";
+  });
+
+  function mount(
+    options: Parameters<typeof createFakeStore>[0] = {},
+    handlers: {
+      onDeleteRequest?: (page: PageSummary) => void;
+      onOpenSettings?: () => void;
+    } = {},
+  ) {
+    const fake = createFakeStore(options);
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <Sidebar
+          store={fake.store}
+          onQuickSwitcher={() => {}}
+          onDeleteRequest={handlers.onDeleteRequest ?? (() => {})}
+          onOpenSettings={handlers.onOpenSettings ?? (() => {})}
+        />
+      ),
+      root,
+    );
+    return { root, ...fake };
+  }
+
+  it("renders no internal titlebar or brand header", () => {
+    const { root } = mount();
+    expect(root.textContent).not.toContain("Sloth Note");
+    expect(root.textContent).not.toContain("⌘K");
+    expect(root.querySelector(".titlebar-drag")).toBeNull();
+    expect(root.querySelector('[role="tree"]')).not.toBeNull();
+    expect(root.querySelector("aside")?.className).not.toContain("h-10");
+  });
+
+  it("starts at 240px and resizes with the keyboard within bounds", () => {
+    const { root } = mount();
+    const aside = root.querySelector("aside")!;
+    expect(aside.style.width).toBe("240px");
+
+    const handle = root.querySelector<HTMLElement>('[role="separator"]')!;
+    handle.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    expect(aside.style.width).toBe("248px");
+
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+    expect(aside.style.width).toBe("208px");
+
+    handle.dispatchEvent(new KeyboardEvent("keydown", { key: "End", bubbles: true }));
+    expect(aside.style.width).toBe("320px");
+  });
+
+  it("keeps a stable footer with all actions and Trash active state", () => {
+    const { root, spies } = mount({}, { onOpenSettings: vi.fn() });
+    const footer = root.querySelector("footer")!;
+    expect(footer.textContent).toContain("New page");
+    expect(footer.textContent).toContain("Import");
+    expect(footer.textContent).toContain("Export");
+    expect(footer.textContent).toContain("Trash");
+    expect(footer.textContent).toContain("Settings");
+    expect(footer.querySelectorAll(".grid-cols-4 > button")).toHaveLength(4);
+
+    const trashButton = footer.querySelector<HTMLButtonElement>(
+      'button[aria-label="Trash"]',
+    )!;
+    expect(trashButton.getAttribute("aria-pressed")).toBe("false");
+    trashButton.click();
+    expect(spies.setShowTrash).toHaveBeenCalledWith(true);
+    expect(trashButton.getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("opens the action menu with focus, arrow keys, Escape, and focus return", async () => {
+    const { root, spies } = mount();
+    const trigger = root.querySelector<HTMLButtonElement>(
+      '[role="treeitem"] button[aria-label="Page actions"]',
+    )!;
+    trigger.click();
+
+    const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
+    expect(menu).not.toBeNull();
+    const items = Array.from(
+      menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    );
+    expect(items.map((item) => item.textContent)).toEqual([
+      "New child page",
+      "Rename",
+      "Duplicate",
+      "Export…",
+      "Delete…",
+    ]);
+    expect(document.activeElement).toBe(items[0]);
+
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
+    expect(document.activeElement).toBe(items[1]);
+
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowUp", bubbles: true }));
+    expect(document.activeElement).toBe(items[0]);
+
+    menu.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+
+    trigger.click();
+    const duplicate = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
+    ).find((item) => item.textContent === "Duplicate")!;
+    duplicate.click();
+    expect(spies.duplicatePage).toHaveBeenCalledWith("a");
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+  });
+
+  it("dismisses the action menu on an outside pointer press", () => {
+    const { root, spies } = mount();
+    const trigger = root.querySelector<HTMLButtonElement>(
+      '[role="treeitem"] button[aria-label="Page actions"]',
+    )!;
+    trigger.click();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+
+    document.body.dispatchEvent(
+      new MouseEvent("pointerdown", { bubbles: true }) as unknown as PointerEvent,
+    );
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+    expect(spies.duplicatePage).not.toHaveBeenCalled();
+  });
+
+  it("renames inline with autofocus, selection, commit, and cancel", async () => {
+    const { root, spies } = mount();
+    const row = root.querySelector<HTMLElement>('[role="treeitem"]')!;
+    row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+
+    const input = root.querySelector<HTMLInputElement>(
+      'input[aria-label="Rename page"]',
+    )!;
+    await Promise.resolve();
+    expect(document.activeElement).toBe(input);
+    expect(input.selectionStart).toBe(0);
+    expect(input.selectionEnd).toBe("Alpha".length);
+
+    input.value = "  Renamed  ";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    expect(spies.renameInTree).toHaveBeenCalledWith("a", "Renamed");
+    expect(root.querySelector('input[aria-label="Rename page"]')).toBeNull();
+
+    row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const again = root.querySelector<HTMLInputElement>(
+      'input[aria-label="Rename page"]',
+    )!;
+    await Promise.resolve();
+    again.value = "Nope";
+    again.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    expect(spies.renameInTree).toHaveBeenCalledTimes(1);
+    expect(root.querySelector('input[aria-label="Rename page"]')).toBeNull();
+  });
+
+  it("shows a dismissible danger notice when rename fails", async () => {
+    const { root } = mount({ renameRejects: true });
+    const row = root.querySelector<HTMLElement>('[role="treeitem"]')!;
+    row.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+    const input = root.querySelector<HTMLInputElement>(
+      'input[aria-label="Rename page"]',
+    )!;
+    input.value = "Broken";
+    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+
+    await Promise.resolve();
+    await Promise.resolve();
+    const notice = root.querySelector<HTMLElement>('[role="alert"]')!;
+    expect(notice.textContent).toContain("Rename failed: disk full");
+    root.querySelector<HTMLButtonElement>('button[aria-label="Dismiss notice"]')!.click();
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+  });
+
+  it("renders trash with back action, restore, and purge confirmation", async () => {
+    const { root, spies } = mount({
+      showTrash: true,
+      trash: [summary({ id: "t", title: "Old draft", deletedAt: "2026-12-05" })],
+    });
+
+    expect(root.textContent).toContain("Trash");
+
+    const restore = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="Restore Old draft"]',
+    )!;
+    restore.click();
+    await Promise.resolve();
+    expect(spies.restorePage).toHaveBeenCalledWith("t");
+
+    const deleteButton = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="Delete Old draft permanently"]',
+    )!;
+    deleteButton.click();
+    expect(spies.purgePage).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')?.textContent).toContain(
+      "Delete page permanently?",
+    );
+
+    const confirm = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((button) => button.textContent === "Delete forever")!;
+    confirm.click();
+    await Promise.resolve();
+    expect(spies.purgePage).toHaveBeenCalledWith("t");
+
+    const back = Array.from(root.querySelectorAll("button")).find((button) =>
+      button.textContent?.includes("Back"),
+    )!;
+    back.click();
+    expect(spies.setShowTrash).toHaveBeenCalledWith(false);
+  });
+
+  it("cancels a permanent purge without calling purgePage", () => {
+    const { root, spies } = mount({
+      showTrash: true,
+      trash: [summary({ id: "t", title: "Old draft", deletedAt: "2026-12-05" })],
+    });
+    root
+      .querySelector<HTMLButtonElement>(
+        'button[aria-label="Delete Old draft permanently"]',
+      )!
+      .click();
+    const cancel = Array.from(
+      document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button'),
+    ).find((button) => button.textContent === "Cancel")!;
+    cancel.click();
+    expect(spies.purgePage).not.toHaveBeenCalled();
+    expect(document.querySelector('[role="dialog"]')).toBeNull();
+  });
+
+  it("shows an empty state in an empty trash", () => {
+    const { root } = mount({ showTrash: true, trash: [] });
+    expect(root.textContent).toContain("Trash is empty");
+  });
+});

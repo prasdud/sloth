@@ -11,10 +11,20 @@ import { api, type PageSummary } from "../lib/ipc";
 import { isImeComposing } from "../lib/keyboard";
 import { markdownToDocJson } from "../editor/schema";
 import { Button } from "../ui/Button";
+import { Dialog, DialogActions } from "../ui/Dialog";
+import { Icon } from "../ui/Icon";
+import { Notice, type NoticeVariant } from "../ui/Notice";
+import { EmptyState } from "../ui/Panel";
+import { SidebarMenu, type SidebarMenuItem } from "./SidebarMenu";
 import type { PagesStore } from "./store";
 import { visibleRows } from "./tree";
 
 type DropPosition = "before" | "after" | "inside";
+
+const MIN_WIDTH = 208;
+const MAX_WIDTH = 320;
+const DEFAULT_WIDTH = 240;
+const WIDTH_STEP = 8;
 
 interface SidebarProps {
   store: PagesStore;
@@ -23,20 +33,73 @@ interface SidebarProps {
   onOpenSettings: () => void;
 }
 
+interface NoticeState {
+  message: string;
+  variant: NoticeVariant;
+}
+
 export function Sidebar(props: SidebarProps) {
   const [renamingId, setRenamingId] = createSignal<string | null>(null);
   const [menuFor, setMenuFor] = createSignal<string | null>(null);
-  const [notice, setNotice] = createSignal<string | null>(null);
+  const [notice, setNotice] = createSignal<NoticeState | null>(null);
   const [busy, setBusy] = createSignal(false);
+  const [width, setWidth] = createSignal(DEFAULT_WIDTH);
+
+  let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const rows = () => visibleRows(props.store.pages(), props.store.expanded());
 
-  const announce = (message: string) => {
-    setNotice(message);
-    setTimeout(
-      () => setNotice((current) => (current === message ? null : current)),
-      6000,
-    );
+  const announce = (message: string, variant: NoticeVariant = "neutral") => {
+    setNotice({ message, variant });
+    if (noticeTimer !== undefined) clearTimeout(noticeTimer);
+    noticeTimer = setTimeout(() => {
+      setNotice((current) => (current?.message === message ? null : current));
+    }, 6000);
+  };
+
+  onCleanup(() => {
+    if (noticeTimer !== undefined) clearTimeout(noticeTimer);
+  });
+
+  const clampWidth = (value: number) =>
+    Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.round(value)));
+
+  const startResize = (event: PointerEvent) => {
+    event.preventDefault();
+    const handle = event.currentTarget as HTMLElement;
+    const startX = event.clientX;
+    const startWidth = width();
+    handle.setPointerCapture?.(event.pointerId);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      setWidth(clampWidth(startWidth + moveEvent.clientX - startX));
+    };
+    const stop = (upEvent: PointerEvent) => {
+      handle.releasePointerCapture?.(upEvent.pointerId);
+      handle.removeEventListener("pointermove", onMove);
+      handle.removeEventListener("pointerup", stop);
+      handle.removeEventListener("pointercancel", stop);
+    };
+
+    handle.addEventListener("pointermove", onMove);
+    handle.addEventListener("pointerup", stop);
+    handle.addEventListener("pointercancel", stop);
+  };
+
+  const onResizeKeyDown = (event: KeyboardEvent) => {
+    if (event.key === "ArrowLeft") {
+      event.preventDefault();
+      setWidth((current) => clampWidth(current - WIDTH_STEP));
+    } else if (event.key === "ArrowRight") {
+      event.preventDefault();
+      setWidth((current) => clampWidth(current + WIDTH_STEP));
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      setWidth(MIN_WIDTH);
+    } else if (event.key === "End") {
+      event.preventDefault();
+      setWidth(MAX_WIDTH);
+    }
   };
 
   const importMarkdown = async () => {
@@ -81,12 +144,15 @@ export function Sidebar(props: SidebarProps) {
       if (parentId) props.store.expand(parentId);
 
       if (failures.length === 0) {
-        announce(`Imported ${imported} page${imported === 1 ? "" : "s"}.`);
+        announce(`Imported ${imported} page${imported === 1 ? "" : "s"}.`, "success");
       } else {
-        announce(`Imported ${imported}. ${failures.length} failed: ${failures[0]}`);
+        announce(
+          `Imported ${imported}. ${failures.length} failed: ${failures[0]}`,
+          "danger",
+        );
       }
     } catch (caught) {
-      announce(`Import failed: ${toDomainError(caught).message}`);
+      announce(`Import failed: ${toDomainError(caught).message}`, "danger");
     } finally {
       setBusy(false);
     }
@@ -99,9 +165,9 @@ export function Sidebar(props: SidebarProps) {
     setBusy(true);
     try {
       const summary = await api.libraryExport(destination);
-      announce(`Exported ${summary.pages} pages to ${summary.destination}.`);
+      announce(`Exported ${summary.pages} pages to ${summary.destination}.`, "success");
     } catch (caught) {
-      announce(`Export failed: ${toDomainError(caught).message}`);
+      announce(`Export failed: ${toDomainError(caught).message}`, "danger");
     } finally {
       setBusy(false);
     }
@@ -114,9 +180,9 @@ export function Sidebar(props: SidebarProps) {
     setBusy(true);
     try {
       const summary = await api.libraryExport(destination, page.id);
-      announce(`Exported ${summary.pages} pages to ${summary.destination}.`);
+      announce(`Exported ${summary.pages} pages to ${summary.destination}.`, "success");
     } catch (caught) {
-      announce(`Export failed: ${toDomainError(caught).message}`);
+      announce(`Export failed: ${toDomainError(caught).message}`, "danger");
     } finally {
       setBusy(false);
     }
@@ -129,28 +195,31 @@ export function Sidebar(props: SidebarProps) {
     try {
       await props.store.renameInTree(page.id, next);
     } catch (caught) {
-      announce(`Rename failed: ${toDomainError(caught).message}`);
+      announce(`Rename failed: ${toDomainError(caught).message}`, "danger");
     }
   };
 
   return (
     <aside
-      class="flex w-60 shrink-0 flex-col border-r border-line bg-surface/60"
+      class="relative flex shrink-0 flex-col overflow-hidden border-r border-line bg-surface/60"
+      style={{ width: `${width()}px` }}
       aria-label="Pages"
     >
-      <div class="titlebar-drag flex h-10 items-center justify-between px-3">
-        <span class="text-[13px] font-semibold tracking-tight">Sloth Note</span>
-        <button
-          class="rounded px-1.5 py-0.5 text-[11px] text-ink-muted hover:bg-line/60 hover:text-ink"
-          onClick={props.onQuickSwitcher}
-          title="Quick switcher (⌘K)"
-          aria-label="Quick switcher (⌘K)"
-        >
-          ⌘K
-        </button>
-      </div>
+      <div
+        class="absolute inset-y-0 right-0 z-20 w-1 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none"
+        role="separator"
+        aria-orientation="vertical"
+        aria-label="Resize sidebar"
+        aria-valuemin={MIN_WIDTH}
+        aria-valuemax={MAX_WIDTH}
+        aria-valuenow={width()}
+        tabIndex={0}
+        onPointerDown={startResize}
+        onKeyDown={onResizeKeyDown}
+        onDblClick={() => setWidth(DEFAULT_WIDTH)}
+      />
 
-      <div class="flex min-h-0 flex-1 flex-col">
+      <div class="relative flex min-h-0 flex-1 flex-col">
         <Show
           when={!props.store.showTrash()}
           fallback={
@@ -162,23 +231,28 @@ export function Sidebar(props: SidebarProps) {
           }
         >
           <div
-            class="min-h-0 flex-1 overflow-y-auto px-2 pb-2"
+            class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2 pt-2"
             role="tree"
             aria-label="Page tree"
           >
             <Show
               when={rows().length > 0}
               fallback={
-                <div class="px-2 py-6 text-center">
-                  <p class="text-xs text-ink-muted">No pages yet.</p>
-                  <Button
-                    class="mt-2"
-                    variant="solid"
-                    onClick={() => void props.store.createPage(null)}
-                  >
-                    New page
-                  </Button>
-                </div>
+                <EmptyState
+                  class="px-3 py-6"
+                  title="No pages yet"
+                  description="Create a page to start writing."
+                  actions={
+                    <Button
+                      variant="solid"
+                      title="New page (⌘N)"
+                      onClick={() => void props.store.createPage(null)}
+                    >
+                      <Icon name="plus" size={15} />
+                      New page
+                    </Button>
+                  }
+                />
               }
             >
               <For each={rows()}>
@@ -232,59 +306,88 @@ export function Sidebar(props: SidebarProps) {
         </Show>
 
         <Show when={notice()}>
-          {(message) => (
-            <p
-              class="mx-2 mb-1 rounded border border-line bg-canvas px-2 py-1 text-[11px] leading-snug text-ink-muted"
-              role="status"
-              aria-live="polite"
-            >
-              {message()}
-            </p>
+          {(current) => (
+            <div class="pointer-events-none absolute inset-x-2 bottom-2 z-30">
+              <Notice
+                variant={current().variant}
+                class="pointer-events-auto items-center rounded-lg border shadow-lg backdrop-blur"
+                action={
+                  <Button
+                    variant="ghost"
+                    class="!size-6 !p-0"
+                    title="Dismiss"
+                    aria-label="Dismiss notice"
+                    onClick={() => setNotice(null)}
+                  >
+                    <Icon name="close" size={13} />
+                  </Button>
+                }
+              >
+                {current().message}
+              </Notice>
+            </div>
           )}
         </Show>
+      </div>
 
-        <div class="flex flex-wrap items-center gap-1 border-t border-line px-2 py-2">
+      <footer class="shrink-0 space-y-1.5 border-t border-line p-2">
+        <Button
+          variant="solid"
+          class="w-full"
+          title="New page (⌘N)"
+          onClick={() => void props.store.createPage(null)}
+        >
+          <Icon name="plus" size={15} />
+          New page
+        </Button>
+        <div class="grid grid-cols-4 gap-1">
           <Button
             variant="ghost"
-            title="New page (⌘N)"
-            onClick={() => void props.store.createPage(null)}
-          >
-            + Page
-          </Button>
-          <Button
-            variant="ghost"
+            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[10px] leading-none"
             title="Import Markdown"
+            aria-label="Import Markdown"
             disabled={busy()}
             onClick={() => void importMarkdown()}
           >
-            Import
+            <Icon name="import" size={15} />
+            <span class="truncate">Import</span>
           </Button>
           <Button
             variant="ghost"
+            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[10px] leading-none"
             title="Export the library as Markdown"
+            aria-label="Export the library as Markdown"
             disabled={busy()}
             onClick={() => void exportLibrary()}
           >
-            Export
+            <Icon name="upload" size={15} />
+            <span class="truncate">Export</span>
           </Button>
           <Button
-            variant="ghost"
+            variant={props.store.showTrash() ? "secondary" : "ghost"}
+            class={`!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[10px] leading-none ${
+              props.store.showTrash() ? "!border-accent/40 !bg-accent/12 !text-ink" : ""
+            }`}
             title="Trash"
+            aria-label="Trash"
+            aria-pressed={props.store.showTrash()}
             onClick={() => props.store.setShowTrash(!props.store.showTrash())}
           >
-            Trash
+            <Icon name="trash" size={15} />
+            <span class="truncate">Trash</span>
           </Button>
           <Button
             variant="ghost"
-            class="ml-auto"
+            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[10px] leading-none"
             title="Settings"
             aria-label="Settings"
             onClick={props.onOpenSettings}
           >
-            ⚙
+            <Icon name="settings" size={15} />
+            <span class="truncate">Settings</span>
           </Button>
         </div>
-      </div>
+      </footer>
     </aside>
   );
 }
@@ -314,6 +417,8 @@ interface TreeRowProps {
 
 function TreeRow(props: TreeRowProps) {
   let rowRef: HTMLDivElement | undefined;
+  let menuButtonRef: HTMLButtonElement | undefined;
+  let renameCancelled = false;
   const [dragging, setDragging] = createSignal(false);
   const [dropPosition, setDropPosition] = createSignal<DropPosition | null>(null);
 
@@ -362,21 +467,29 @@ function TreeRow(props: TreeRowProps) {
     });
   });
 
+  const menuItems = (): SidebarMenuItem[] => [
+    { label: "New child page", icon: "plus", onSelect: props.onAddChild },
+    { label: "Rename", icon: "file", onSelect: props.onBeginRename },
+    { label: "Duplicate", icon: "copy", onSelect: props.onDuplicate },
+    { label: "Export…", icon: "upload", onSelect: props.onExport },
+    { label: "Delete…", icon: "trash", danger: true, onSelect: props.onDelete },
+  ];
+
   return (
     <div
       ref={(element) => {
         rowRef = element;
       }}
-      class="group relative flex items-center gap-1 rounded px-1 py-0.5 text-[13px]"
+      class="group relative flex h-[30px] items-center gap-0.5 rounded-md pr-1 text-[13px] leading-none outline-none transition-colors hover:bg-line/35 focus-visible:bg-line/45 before:pointer-events-none before:absolute before:inset-x-1 before:top-0 before:z-10 before:h-0.5 before:rounded-full before:bg-accent after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:z-10 after:h-0.5 after:rounded-full after:bg-accent"
       classList={{
-        "bg-accent/12 text-ink": props.selected,
+        "bg-accent/12 text-ink hover:bg-accent/15": props.selected,
         "text-ink": !props.selected,
         "opacity-40": dragging(),
-        "border-t-2 border-accent": dropPosition() === "before",
-        "border-b-2 border-accent": dropPosition() === "after",
-        "ring-1 ring-accent": dropPosition() === "inside",
+        "before:content-['']": dropPosition() === "before",
+        "after:content-['']": dropPosition() === "after",
+        "bg-accent/10 ring-1 ring-inset ring-accent": dropPosition() === "inside",
       }}
-      style={{ "padding-left": `${props.depth * 14}px` }}
+      style={{ "padding-left": `${props.depth * 14 + 4}px` }}
       role="treeitem"
       aria-level={props.depth + 1}
       aria-selected={props.selected}
@@ -416,7 +529,9 @@ function TreeRow(props: TreeRowProps) {
       onDblClick={props.onBeginRename}
     >
       <button
-        class="flex size-4 shrink-0 items-center justify-center text-[10px] text-ink-muted hover:text-ink"
+        type="button"
+        class="flex size-6 shrink-0 items-center justify-center rounded text-ink-muted transition-colors hover:bg-line/50 hover:text-ink"
+        classList={{ "opacity-0": !props.hasChildren }}
         onClick={(event) => {
           event.stopPropagation();
           props.onToggle();
@@ -425,24 +540,33 @@ function TreeRow(props: TreeRowProps) {
         aria-hidden={!props.hasChildren}
         tabIndex={-1}
       >
-        <Show when={props.hasChildren} fallback={<span class="opacity-0">›</span>}>
-          <span classList={{ "rotate-90": props.expanded }}>›</span>
-        </Show>
+        <Icon
+          name="chevron-right"
+          size={14}
+          class={`transition-transform duration-150 ${props.expanded ? "rotate-90" : ""}`}
+        />
       </button>
 
       <Show
         when={props.renaming}
         fallback={
-          <span class="min-w-0 flex-1 truncate" title={props.page.title}>
+          <span class="min-w-0 flex-1 truncate px-0.5" title={props.page.title}>
             {props.page.title}
           </span>
         }
       >
         <input
-          class="min-w-0 flex-1 rounded border border-accent bg-canvas px-1 text-[13px] outline-none"
+          ref={(element) => {
+            renameCancelled = false;
+            queueMicrotask(() => {
+              if (!element.isConnected) return;
+              element.focus();
+              element.select();
+            });
+          }}
+          class="h-6 min-w-0 flex-1 rounded border border-accent bg-canvas px-1.5 text-[13px] leading-none outline-none"
           value={props.page.title}
           aria-label="Rename page"
-          autofocus
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => {
             event.stopPropagation();
@@ -452,130 +576,154 @@ function TreeRow(props: TreeRowProps) {
               props.onCommitRename(event.currentTarget.value);
             } else if (event.key === "Escape") {
               event.preventDefault();
+              renameCancelled = true;
               props.onCancelRename();
             }
           }}
-          onBlur={(event) => props.onCommitRename(event.currentTarget.value)}
+          onBlur={(event) => {
+            if (renameCancelled) return;
+            props.onCommitRename(event.currentTarget.value);
+          }}
         />
       </Show>
 
-      <button
-        class="hidden shrink-0 rounded px-1 text-[11px] text-ink-muted hover:bg-line/60 hover:text-ink group-hover:block group-focus-within:block"
-        classList={{ block: props.menuOpen }}
-        onClick={(event) => {
-          event.stopPropagation();
-          props.onMenu();
-        }}
-        aria-label="Page actions"
-        aria-haspopup="menu"
-        aria-expanded={props.menuOpen}
-      >
-        ⋯
-      </button>
+      <div class="flex size-6 shrink-0 items-center justify-center">
+        <button
+          ref={(element) => {
+            menuButtonRef = element;
+          }}
+          type="button"
+          class="flex size-6 items-center justify-center rounded text-ink-muted opacity-0 transition-[opacity,background-color,color] duration-150 hover:bg-line/60 hover:text-ink group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
+          classList={{ "opacity-100": props.menuOpen }}
+          onClick={(event) => {
+            event.stopPropagation();
+            props.onMenu();
+          }}
+          aria-label="Page actions"
+          aria-haspopup="menu"
+          aria-expanded={props.menuOpen}
+        >
+          <Icon name="more" size={15} />
+        </button>
+      </div>
 
       <Show when={props.menuOpen}>
-        <div
-          class="absolute right-1 top-full z-30 mt-0.5 w-36 rounded-md border border-line bg-surface py-1 shadow-lg"
-          onClick={(event) => event.stopPropagation()}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              props.onCloseMenu();
-            }
-          }}
-          role="menu"
-          aria-label="Page actions"
-        >
-          <MenuItem label="New child page" onClick={props.onAddChild} />
-          <MenuItem label="Rename" onClick={props.onBeginRename} />
-          <MenuItem label="Duplicate" onClick={props.onDuplicate} />
-          <MenuItem label="Export…" onClick={props.onExport} />
-          <MenuItem label="Delete…" danger onClick={props.onDelete} />
-        </div>
+        {menuButtonRef ? (
+          <SidebarMenu
+            anchor={menuButtonRef}
+            items={menuItems()}
+            onClose={props.onCloseMenu}
+          />
+        ) : null}
       </Show>
     </div>
-  );
-}
-
-function MenuItem(props: { label: string; danger?: boolean; onClick: () => void }) {
-  return (
-    <button
-      class="block w-full px-3 py-1 text-left text-xs hover:bg-line/60"
-      classList={{ "text-danger": props.danger, "text-ink": !props.danger }}
-      role="menuitem"
-      onClick={props.onClick}
-    >
-      {props.label}
-    </button>
   );
 }
 
 function TrashList(props: {
   store: PagesStore;
   onClose: () => void;
-  onNotice: (message: string) => void;
+  onNotice: (message: string, variant?: NoticeVariant) => void;
 }) {
+  const [pendingPurge, setPendingPurge] = createSignal<PageSummary | null>(null);
+
   const restore = async (id: string) => {
     try {
       await props.store.restorePage(id);
-      props.onNotice("Page restored.");
+      props.onNotice("Page restored.", "success");
     } catch (caught) {
-      props.onNotice(`Restore failed: ${toDomainError(caught).message}`);
+      props.onNotice(`Restore failed: ${toDomainError(caught).message}`, "danger");
     }
   };
 
   const purge = async (id: string) => {
     try {
       await props.store.purgePage(id);
-      props.onNotice("Page deleted forever.");
+      props.onNotice("Page deleted forever.", "neutral");
     } catch (caught) {
-      props.onNotice(`Delete failed: ${toDomainError(caught).message}`);
+      props.onNotice(`Delete failed: ${toDomainError(caught).message}`, "danger");
     }
+  };
+
+  const confirmPurge = async (page: PageSummary) => {
+    setPendingPurge(null);
+    await purge(page.id);
   };
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
-      <div class="flex items-center justify-between px-3 pb-1">
-        <span class="text-[11px] font-medium uppercase tracking-wide text-ink-muted">
-          Trash
-        </span>
-        <Button variant="ghost" onClick={props.onClose}>
+      <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-line px-2">
+        <div class="flex min-w-0 items-center gap-1.5 px-1">
+          <Icon name="trash" size={14} class="text-ink-muted" />
+          <h2 class="truncate text-xs font-semibold tracking-tight text-ink">Trash</h2>
+        </div>
+        <Button variant="ghost" title="Back to pages" onClick={props.onClose}>
+          <Icon name="chevron-left" size={14} />
           Back
         </Button>
       </div>
 
-      <div class="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
+      <div class="min-h-0 flex-1 overflow-y-auto px-1.5 py-2">
         <Show
           when={props.store.trash().length > 0}
           fallback={
-            <p class="px-2 py-6 text-center text-xs text-ink-muted">Trash is empty.</p>
+            <EmptyState
+              class="px-3 py-6"
+              title="Trash is empty"
+              description="Deleted pages appear here until you purge them."
+            />
           }
         >
-          <For each={props.store.trash()}>
-            {(page) => (
-              <div class="flex items-center gap-1 rounded px-1 py-1 text-[13px] hover:bg-line/40">
-                <span class="min-w-0 flex-1 truncate" title={page.title}>
-                  {page.title}
-                </span>
-                <button
-                  class="rounded px-1 text-[11px] text-ink-muted hover:text-ink"
-                  onClick={() => void restore(page.id)}
-                  aria-label={`Restore ${page.title}`}
-                >
-                  Restore
-                </button>
-                <button
-                  class="rounded px-1 text-[11px] text-danger hover:opacity-80"
-                  onClick={() => void purge(page.id)}
-                  aria-label={`Delete ${page.title} permanently`}
-                >
-                  Delete
-                </button>
-              </div>
-            )}
-          </For>
+          <ul class="space-y-0.5" aria-label="Deleted pages">
+            <For each={props.store.trash()}>
+              {(page) => (
+                <li class="flex min-h-8 items-center gap-1 rounded-md px-2 py-1 text-[13px] hover:bg-line/35">
+                  <span class="min-w-0 flex-1 truncate" title={page.title}>
+                    {page.title}
+                  </span>
+                  <Button
+                    variant="ghost"
+                    class="!h-6 !px-1.5 text-[11px]"
+                    title={`Restore ${page.title}`}
+                    aria-label={`Restore ${page.title}`}
+                    onClick={() => void restore(page.id)}
+                  >
+                    <Icon name="restore" size={13} />
+                    Restore
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    class="!h-6 !px-1.5 text-[11px] !text-danger hover:!bg-danger/10"
+                    title={`Delete ${page.title} permanently`}
+                    aria-label={`Delete ${page.title} permanently`}
+                    onClick={() => setPendingPurge(page)}
+                  >
+                    <Icon name="trash" size={13} />
+                    Delete
+                  </Button>
+                </li>
+              )}
+            </For>
+          </ul>
         </Show>
       </div>
+
+      <Show when={pendingPurge()}>
+        {(page) => (
+          <Dialog
+            title="Delete page permanently?"
+            description={`“${page().title}” will be deleted forever. This cannot be undone.`}
+            onClose={() => setPendingPurge(null)}
+          >
+            <DialogActions>
+              <Button onClick={() => setPendingPurge(null)}>Cancel</Button>
+              <Button variant="danger" onClick={() => void confirmPurge(page())}>
+                Delete forever
+              </Button>
+            </DialogActions>
+          </Dialog>
+        )}
+      </Show>
     </div>
   );
 }
