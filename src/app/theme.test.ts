@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { applyWindowTheme, resolveTheme } from "./theme";
-import { themes } from "./themes";
+import { getThemePalette, themes } from "./themes";
 
 const mocks = vi.hoisted(() => ({ setTheme: vi.fn() }));
 
@@ -35,6 +35,7 @@ describe("theme preferences", () => {
     expect(resolveTheme("system")).toBe("eden-white");
     expect(resolveTheme("eden-white")).toBe("eden-white");
     expect(resolveTheme("eden-green")).toBe("eden-green");
+    expect(resolveTheme("vibecoded-purple")).toBe("vibecoded-purple");
     expect(resolveTheme("removed-theme")).toBe("eden-white");
   });
 
@@ -48,12 +49,8 @@ describe("theme preferences", () => {
   });
 
   it("maps each discovered theme's color-scheme explicitly to native chrome", () => {
-    const schemes: Record<string, string> = {
-      "eden-white": "light",
-      "eden-green": "dark",
-    };
     for (const theme of themes) {
-      const scheme = schemes[theme.id]!;
+      const scheme = getThemePalette(theme.id).scheme;
       vi.spyOn(window, "getComputedStyle").mockReturnValue(computedScheme(scheme));
 
       applyWindowTheme(theme.id);

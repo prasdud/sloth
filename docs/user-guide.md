@@ -34,9 +34,10 @@ it later.
 
 ## Appearance
 
-Settings → Themes lets you choose a named theme: Eden White by default, or Eden
-Green. The selection applies immediately and is remembered per library. Sloth
-Note does not follow the macOS appearance automatically; pick the theme you want.
+Settings → Themes lets you preview and choose a named theme: Eden White by
+default, Eden Green, or Vibecoded Purple. The selection applies immediately and
+is remembered per library. Sloth Note does not follow the macOS appearance
+automatically; pick the theme you want.
 
 ## Bring your own key (BYOK)
 

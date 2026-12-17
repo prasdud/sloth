@@ -6,13 +6,31 @@ notes are generated from the matching version section.
 
 ## [Unreleased]
 
+## [2.1] - 2026-12-18
+
+Sloth Note v2.1 adds interactive theme previews and a third bundled palette.
+
 ### Added
 
+- **Vibecoded Purple:** a dark purple theme available through the same one-file
+  discovery and per-library persistence as the Eden themes.
 - Interactive theme cards with keyboard-accessible radio selection.
 - Live workspace and palette previews, including hover previews that do not
   change the active or saved theme.
 - Palette metadata derived from the same bundled CSS files, preserving the
   one-file theme contract.
+
+### Verification
+
+- 254 frontend tests across 42 files passed.
+- TypeScript, ESLint, Prettier, and the production frontend build passed.
+- Vibecoded Purple text, accent, and semantic color contrast was checked against
+  its surfaces.
+
+### Distribution
+
+- No signed or notarized DMG is attached; Apple Developer signing/notarization
+  and distribution artifacts remain release follow-up work.
 
 ## [2.0] - 2026-12-17
 
@@ -82,6 +100,7 @@ preserving the existing document, storage, and AI behavior.
 - Apple Developer signing/notarization, universal binaries, and clean-Mac
   distribution checks remain release follow-up work.
 
-[Unreleased]: https://github.com/prasdud/sloth/compare/v2.0...HEAD
+[Unreleased]: https://github.com/prasdud/sloth/compare/v2.1...HEAD
+[2.1]: https://github.com/prasdud/sloth/compare/v2.0...v2.1
 [2.0]: https://github.com/prasdud/sloth/compare/v1.0...v2.0
 [1.0]: https://github.com/prasdud/sloth/releases/tag/v1.0

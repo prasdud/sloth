@@ -100,13 +100,15 @@ function parseTheme(css: string) {
 }
 
 describe("theme discovery", () => {
-  it("discovers the initial themes in deterministic label order", () => {
+  it("discovers bundled themes in deterministic label order", () => {
     expect(themes).toEqual([
       { id: "eden-green", label: "Eden Green" },
       { id: "eden-white", label: "Eden White" },
+      { id: "vibecoded-purple", label: "Vibecoded Purple" },
     ]);
     expect(isThemeId("eden-white")).toBe(true);
     expect(isThemeId("eden-green")).toBe(true);
+    expect(isThemeId("vibecoded-purple")).toBe(true);
     expect(isThemeId("system")).toBe(false);
   });
 

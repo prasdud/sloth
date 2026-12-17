@@ -1,0 +1,19 @@
+:root[data-theme="vibecoded-purple"] {
+  color-scheme: dark;
+  --theme-canvas: oklch(18% 0.022 290);
+  --theme-surface: oklch(22% 0.026 290);
+  --theme-surface-subtle: oklch(26% 0.03 290);
+  --theme-ink: oklch(94% 0.012 290);
+  --theme-ink-muted: oklch(74% 0.022 290);
+  --theme-line: oklch(34% 0.032 290);
+  --theme-accent: oklch(72% 0.15 293);
+  --theme-accent-contrast: oklch(17% 0.03 293);
+  --theme-scrollbar: oklch(46% 0.09 293);
+  --theme-scrollbar-hover: oklch(60% 0.125 293);
+  --theme-scrollbar-active: oklch(72% 0.15 293);
+  --theme-positive: oklch(74% 0.13 155);
+  --theme-warning: oklch(78% 0.13 75);
+  --theme-danger: oklch(72% 0.17 22);
+  --theme-danger-contrast: oklch(19% 0.025 22);
+  --theme-scrim: oklch(0% 0 0 / 30%);
+}

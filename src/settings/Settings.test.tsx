@@ -242,6 +242,7 @@ describe("Settings", () => {
     ).toEqual([
       ["eden-green", "false"],
       ["eden-white", "true"],
+      ["vibecoded-purple", "false"],
     ]);
 
     const stage = root.querySelector<HTMLElement>("[data-theme-preview]")!;
@@ -297,6 +298,7 @@ describe("Settings", () => {
     ).toEqual([
       ["eden-green", "true"],
       ["eden-white", "false"],
+      ["vibecoded-purple", "false"],
     ]);
   });
 
