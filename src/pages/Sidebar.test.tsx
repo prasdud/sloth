@@ -203,15 +203,25 @@ describe("Sidebar", () => {
     expect(document.body.classList.contains("select-none")).toBe(false);
   });
 
-  it("keeps a stable footer with all actions and Trash active state", () => {
+  it("keeps a stable footer with icon-only actions and Trash active state", () => {
     const { root, spies } = mount({}, { onOpenSettings: vi.fn() });
     const footer = root.querySelector("footer")!;
     expect(footer.textContent).toContain("New page");
-    expect(footer.textContent).toContain("Import");
-    expect(footer.textContent).toContain("Export");
-    expect(footer.textContent).toContain("Trash");
-    expect(footer.textContent).toContain("Settings");
-    expect(footer.querySelectorAll(".grid-cols-4 > button")).toHaveLength(4);
+
+    const actions = Array.from(
+      footer.querySelectorAll<HTMLButtonElement>(".grid-cols-4 > button"),
+    );
+    expect(actions).toHaveLength(4);
+    expect(actions.map((button) => button.getAttribute("aria-label"))).toEqual([
+      "Import Markdown",
+      "Export the library as Markdown",
+      "Trash",
+      "Settings",
+    ]);
+    for (const button of actions) {
+      expect(button.textContent?.trim()).toBe("");
+      expect(button.querySelector("svg")?.getAttribute("width")).toBe("16");
+    }
 
     const trashButton = footer.querySelector<HTMLButtonElement>(
       'button[aria-label="Trash"]',

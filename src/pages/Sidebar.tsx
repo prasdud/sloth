@@ -390,29 +390,30 @@ export function Sidebar(props: SidebarProps) {
           <div class="grid grid-cols-4 gap-1">
             <Button
               variant="ghost"
-              class="!h-auto min-w-0 flex-col gap-1 rounded-lg !px-1 py-1.5 text-[11px] leading-none"
+              size="md"
+              class="min-w-0 !px-0"
               title="Import Markdown"
               aria-label="Import Markdown"
               disabled={busy()}
               onClick={() => void importMarkdown()}
             >
-              <Icon name="import" size={14} />
-              <span class="truncate">Import</span>
+              <Icon name="import" size={16} />
             </Button>
             <Button
               variant="ghost"
-              class="!h-auto min-w-0 flex-col gap-1 rounded-lg !px-1 py-1.5 text-[11px] leading-none"
+              size="md"
+              class="min-w-0 !px-0"
               title="Export the library as Markdown"
               aria-label="Export the library as Markdown"
               disabled={busy()}
               onClick={() => void exportLibrary()}
             >
-              <Icon name="upload" size={14} />
-              <span class="truncate">Export</span>
+              <Icon name="upload" size={16} />
             </Button>
             <Button
               variant={props.store.showTrash() ? "secondary" : "ghost"}
-              class={`!h-auto min-w-0 flex-col gap-1 rounded-lg !px-1 py-1.5 text-[11px] leading-none ${
+              size="md"
+              class={`min-w-0 !px-0 ${
                 props.store.showTrash() ? "!border-accent/40 !bg-accent/12 !text-ink" : ""
               }`}
               title="Trash"
@@ -421,7 +422,7 @@ export function Sidebar(props: SidebarProps) {
               onClick={() => props.store.setShowTrash(!props.store.showTrash())}
             >
               <span class="relative inline-flex">
-                <Icon name="trash" size={14} />
+                <Icon name="trash" size={16} />
                 <Show when={props.store.trash().length > 0}>
                   <span
                     class="absolute -right-1 -top-0.5 size-1.5 rounded-full bg-warning"
@@ -429,17 +430,16 @@ export function Sidebar(props: SidebarProps) {
                   />
                 </Show>
               </span>
-              <span class="truncate">Trash</span>
             </Button>
             <Button
               variant="ghost"
-              class="!h-auto min-w-0 flex-col gap-1 rounded-lg !px-1 py-1.5 text-[11px] leading-none"
+              size="md"
+              class="min-w-0 !px-0"
               title="Settings"
               aria-label="Settings"
               onClick={props.onOpenSettings}
             >
-              <Icon name="settings" size={14} />
-              <span class="truncate">Settings</span>
+              <Icon name="settings" size={16} />
             </Button>
           </div>
         </footer>
