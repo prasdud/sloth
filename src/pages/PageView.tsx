@@ -1,7 +1,5 @@
 import {
   createEffect,
-  createMemo,
-  createResource,
   createSignal,
   Match,
   onCleanup,
@@ -10,124 +8,108 @@ import {
   Switch,
 } from "solid-js";
 
-import { preconditionReasons } from "../ai/preconditions";
+import { Spinner } from "../ai/AiFeedback";
 import { RefactorPanel } from "../ai/RefactorPanel";
 import { ReviewPanel } from "../ai/ReviewPanel";
-import { buildAiUnits, unitsWordCount } from "../ai/segments";
-import { activeAiRun } from "../ai/run";
 
 import { Editor, type EditorApi } from "../editor/Editor";
 import type { CommentAnchor } from "../lib/anchors";
-import { ai } from "../lib/ipc";
 import { isImeComposing } from "../lib/keyboard";
 import { Button } from "../ui/Button";
 import { Icon } from "../ui/Icon";
 import { Notice } from "../ui/Notice";
 import { HistoryPanel } from "./HistoryPanel";
-import type { PagesStore } from "./store";
-import type { SaveState } from "./store";
+import type { PagesStore, SaveState } from "./store";
 
-const STATE_LABEL: Record<SaveState, string> = {
+export type ActivePanel = "history" | "review" | "refactor";
+
+/** Container width below which side panels become drawers over the editor. */
+export const PAGE_COMPACT_BREAKPOINT = 760;
+
+const SAVE_LABEL: Record<SaveState, string> = {
   saved: "Saved",
-  dirty: "Unsaved",
+  dirty: "Unsaved changes",
   saving: "Saving…",
   error: "Save failed",
 };
 
-const SAVE_TONE: Record<SaveState, string> = {
-  saved: "text-ink-muted/60",
-  dirty: "font-medium text-warning",
-  saving: "font-medium text-ink-muted",
-  error: "font-medium text-danger",
-};
-
-type ActivePanel = "history" | "review" | "refactor";
-
-/** Container width below which side panels become drawers over the editor. */
-export const PAGE_COMPACT_BREAKPOINT = 760;
+function SaveStatusBadge(props: { state: SaveState; panelWidth: number }) {
+  return (
+    <div
+      class="pointer-events-auto absolute bottom-3 z-10 flex size-6 select-none items-center justify-center rounded-full"
+      style={{ right: `${16 + props.panelWidth}px` }}
+      title={SAVE_LABEL[props.state]}
+      aria-label={SAVE_LABEL[props.state]}
+      role="status"
+      aria-live="polite"
+      data-save-corner="bottom-right"
+      data-save-state={props.state}
+    >
+      <Switch>
+        <Match when={props.state === "saved"}>
+          <Icon name="check" size={14} class="text-ink-muted/60" />
+        </Match>
+        <Match when={props.state === "dirty"}>
+          <span class="size-2 animate-pulse rounded-full bg-warning" aria-hidden="true" />
+        </Match>
+        <Match when={props.state === "saving"}>
+          <Spinner class="text-accent" />
+        </Match>
+        <Match when={props.state === "error"}>
+          <Icon name="alert" size={14} class="text-danger" />
+        </Match>
+      </Switch>
+    </div>
+  );
+}
 
 export function PageView(props: {
   store: PagesStore;
   readOnly: boolean;
   keyRevision: number;
+  activePanel?: ActivePanel | null;
+  focusMode?: boolean;
+  onClosePanel?: () => void;
 }) {
-  const [focusMode, setFocusMode] = createSignal(false);
   const [compact, setCompact] = createSignal(false);
   const [panelWidth, setPanelWidth] = createSignal(0);
-  const [activePanel, setActivePanel] = createSignal<ActivePanel | null>(null);
   const [commentAnchors, setCommentAnchors] = createSignal<CommentAnchor[]>([]);
   const [activeCommentId, setActiveCommentId] = createSignal<string | null>(null);
   const [flagBlocks, setFlagBlocks] = createSignal<
     Record<string, "core_thesis" | "go_deeper" | "tangent" | "unverified">
   >({});
-  const [keyStatus] = createResource(
-    () => props.keyRevision,
-    () => ai.keyStatus(),
-  );
   let editorApi: EditorApi | undefined;
   let containerRef: HTMLDivElement | undefined;
   let panelRef: HTMLDivElement | undefined;
 
-  const reasons = createMemo(() => {
-    const units = buildAiUnits(props.store.docJson());
-    return preconditionReasons({
-      keyConfigured: keyStatus.error
-        ? false
-        : keyStatus()
-          ? keyStatus()!.configured
-          : null,
-      unitCount: units.length,
-      wordCount: unitsWordCount(units),
-      activeAiRun: activeAiRun(),
-    });
-  });
-  const reviewReason = () => reasons().review;
-  const refactorReason = () => reasons().refactor;
+  const activePanel = () => props.activePanel ?? null;
+  const focusMode = () => props.focusMode ?? false;
+  const closePanel = () => props.onClosePanel?.();
 
-  const openPanel = (panel: ActivePanel | null) => {
-    if (activePanel() === "review" && panel !== "review") {
+  createEffect(() => {
+    if (activePanel() !== "review") {
       setActiveCommentId(null);
     }
-    setActivePanel(panel);
-  };
-  const togglePanel = (panel: ActivePanel) => {
-    openPanel(activePanel() === panel ? null : panel);
-  };
-  const toggleReview = () => {
-    if (reviewReason() !== null) return;
-    togglePanel("review");
-  };
-  const toggleRefactor = () => {
-    if (refactorReason() !== null) return;
-    togglePanel("refactor");
-  };
-  const closeReview = () => {
-    openPanel(null);
-  };
+  });
 
   onMount(() => {
     const element = containerRef;
-    if (element) {
-      const update = (width: number) => {
-        if (width > 0) setCompact(width < PAGE_COMPACT_BREAKPOINT);
-      };
-      update(element.getBoundingClientRect().width || element.clientWidth);
+    if (!element) return;
 
-      if (typeof ResizeObserver !== "undefined") {
-        const observer = new ResizeObserver((entries) => {
-          const entry = entries[0];
-          if (!entry) return;
-          update(entry.contentRect.width || element.clientWidth);
-        });
-        observer.observe(element);
-        onCleanup(() => observer.disconnect());
-      }
+    const update = (width: number) => {
+      if (width > 0) setCompact(width < PAGE_COMPACT_BREAKPOINT);
+    };
+    update(element.getBoundingClientRect().width || element.clientWidth);
+
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver((entries) => {
+        const entry = entries[0];
+        if (!entry) return;
+        update(entry.contentRect.width || element.clientWidth);
+      });
+      observer.observe(element);
+      onCleanup(() => observer.disconnect());
     }
-
-    window.addEventListener("sloth:review", toggleReview);
-    window.addEventListener("sloth:refactor", toggleRefactor);
-    onCleanup(() => window.removeEventListener("sloth:review", toggleReview));
-    onCleanup(() => window.removeEventListener("sloth:refactor", toggleRefactor));
   });
 
   // Keep the title column aligned with the writing column when a wide side
@@ -155,9 +137,6 @@ export function PageView(props: {
   const gutter = () => (compact() ? "px-5" : "px-10");
   const titleOffset = () => ({ "margin-right": `${panelWidth()}px` });
 
-  const panelButtonClass = (open: boolean) =>
-    open ? "!border-accent/40 !bg-accent/10 !text-ink" : "";
-
   const error = () => props.store.error();
   const isConflict = () => error()?.code === "conflict";
 
@@ -168,13 +147,15 @@ export function PageView(props: {
       }}
       class="relative flex min-h-0 flex-1 flex-col"
     >
+      <SaveStatusBadge state={props.store.saveState()} panelWidth={panelWidth()} />
+
       <header
-        class={`panel-enter shrink-0 ${gutter()} pb-3 pt-4 transition-[padding] duration-[240ms] ease-[cubic-bezier(0.4,0,0.2,1)]`}
+        class={`panel-enter shrink-0 ${gutter()} pb-1 pt-7 transition-[padding] duration-[240ms] ease-[cubic-bezier(0.4,0,0.2,1)]`}
         style={titleOffset()}
       >
-        <div class="mx-auto flex w-full max-w-[72ch] flex-wrap items-center gap-x-3 gap-y-2 text-base">
+        <div class="mx-auto w-full max-w-[72ch] text-base">
           <input
-            class="min-w-[12rem] flex-1 basis-56 bg-transparent text-2xl font-semibold leading-tight tracking-tight outline-none placeholder:text-ink-muted/60 disabled:cursor-default"
+            class="block w-full bg-transparent text-center text-[2rem] font-bold leading-[1.2] tracking-[-0.025em] text-ink outline-none placeholder:text-ink-muted/60 disabled:cursor-default"
             value={props.store.title()}
             placeholder="Untitled"
             aria-label="Page title"
@@ -189,67 +170,6 @@ export function PageView(props: {
               }
             }}
           />
-
-          <div class="flex min-w-0 flex-wrap items-center justify-end gap-1">
-            <Button
-              variant="ghost"
-              size="sm"
-              class={panelButtonClass(activePanel() === "refactor")}
-              title={refactorReason() ?? "Refactor (⌘⇧F)"}
-              aria-disabled={refactorReason() !== null}
-              aria-expanded={activePanel() === "refactor"}
-              disabled={refactorReason() !== null}
-              onClick={toggleRefactor}
-            >
-              <Icon name="refactor" size={14} />
-              <span>Refactor</span>
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              class={panelButtonClass(activePanel() === "review")}
-              title={reviewReason() ?? "Review (⌘⇧R)"}
-              aria-disabled={reviewReason() !== null}
-              aria-expanded={activePanel() === "review"}
-              disabled={reviewReason() !== null}
-              onClick={toggleReview}
-            >
-              <Icon name="review" size={14} />
-              <span>Review</span>
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              class={panelButtonClass(activePanel() === "history")}
-              title="Version history"
-              aria-expanded={activePanel() === "history"}
-              onClick={() => togglePanel("history")}
-            >
-              <Icon name="history" size={14} />
-              <span>History</span>
-            </Button>
-
-            <Button
-              variant="ghost"
-              size="sm"
-              class={panelButtonClass(focusMode())}
-              title="Focus mode: dim everything but the current block"
-              aria-pressed={focusMode()}
-              onClick={() => setFocusMode((value) => !value)}
-            >
-              <Icon name="focus" size={14} />
-              <span>Focus</span>
-            </Button>
-
-            <span
-              class={`ml-1 whitespace-nowrap text-[11px] ${SAVE_TONE[props.store.saveState()]}`}
-              aria-live="polite"
-            >
-              {STATE_LABEL[props.store.saveState()]}
-            </span>
-          </div>
         </div>
       </header>
 
@@ -342,7 +262,7 @@ export function PageView(props: {
                     <Match when={panel() === "history"}>
                       <HistoryPanel
                         pageId={page().id}
-                        onClose={() => openPanel(null)}
+                        onClose={closePanel}
                         onRestored={() => void props.store.reload()}
                       />
                     </Match>
@@ -358,7 +278,7 @@ export function PageView(props: {
                           setActiveCommentId(anchor.id);
                           editorApi?.scrollToComment(anchor);
                         }}
-                        onClose={closeReview}
+                        onClose={closePanel}
                       />
                     </Match>
 
@@ -368,7 +288,7 @@ export function PageView(props: {
                         pageTitle={props.store.title()}
                         docJson={props.store.docJson()}
                         keyRevision={props.keyRevision}
-                        onClose={() => openPanel(null)}
+                        onClose={closePanel}
                         onApply={async (docJson) => {
                           const before = props.store.docJson();
                           editorApi?.apply(docJson);

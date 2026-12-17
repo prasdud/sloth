@@ -4,16 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { DomainError } from "../lib/errors";
 import type { Page } from "../lib/ipc";
-import { PageView } from "./PageView";
+import { PageView, type ActivePanel } from "./PageView";
 import type { PagesStore, SaveState } from "./store";
-
-const mocks = vi.hoisted(() => ({
-  ai: {
-    keyStatus: vi.fn(),
-  },
-}));
-
-vi.mock("../lib/ipc", () => ({ ai: mocks.ai }));
 
 vi.mock("../editor/Editor", () => ({
   Editor: (props: { pageId: string }) => {
@@ -142,24 +134,12 @@ function makeStore() {
   };
 }
 
-function findHeaderButton(
-  root: ParentNode,
-  label: string,
-): HTMLButtonElement | undefined {
-  const header = root.querySelector("header");
-  if (!header) return undefined;
-  return Array.from(header.querySelectorAll("button")).find(
-    (button) => button.textContent?.trim() === label,
-  );
-}
-
 describe("PageView shell", () => {
   let dispose: (() => void) | undefined;
 
   beforeEach(() => {
     MockResizeObserver.instances = [];
     vi.stubGlobal("ResizeObserver", MockResizeObserver);
-    mocks.ai.keyStatus.mockReset().mockResolvedValue({ configured: true });
   });
 
   afterEach(() => {
@@ -169,8 +149,11 @@ describe("PageView shell", () => {
     document.body.innerHTML = "";
   });
 
-  function mount(options?: { readOnly?: boolean }) {
+  function mount(options?: { readOnly?: boolean; initialPanel?: ActivePanel | null }) {
     const state = makeStore();
+    const [activePanel, setActivePanel] = createSignal<ActivePanel | null>(
+      options?.initialPanel ?? null,
+    );
     const root = document.createElement("div");
     document.body.append(root);
     dispose = render(
@@ -179,68 +162,69 @@ describe("PageView shell", () => {
           store={state.store}
           readOnly={options?.readOnly ?? false}
           keyRevision={1}
+          activePanel={activePanel()}
+          onClosePanel={() => setActivePanel(null)}
         />
       ),
       root,
     );
     const observer = MockResizeObserver.instances.at(-1);
-    return { root, state, observer };
+    return { root, state, observer, setActivePanel };
   }
 
-  it("keeps only one panel open at a time and toggles it closed", async () => {
-    const { root, observer } = mount();
+  it("gives the page title full header width without action buttons and switches panels cleanly", async () => {
+    const { root, observer, setActivePanel } = mount();
     observer?.trigger(1000);
 
-    await vi.waitFor(() => {
-      expect(findHeaderButton(root, "Review")?.disabled).toBe(false);
-      expect(findHeaderButton(root, "Refactor")?.disabled).toBe(false);
-    });
+    const header = root.querySelector("header")!;
+    expect(header.querySelectorAll("button")).toHaveLength(0);
+    const titleInput = header.querySelector<HTMLInputElement>(
+      'input[aria-label="Page title"]',
+    )!;
+    expect(titleInput.className).toContain("w-full");
+    expect(titleInput.className).toContain("font-bold");
 
-    findHeaderButton(root, "Review")?.click();
+    setActivePanel("review");
     await vi.waitFor(() => {
       expect(root.querySelector('[data-panel="review"]')).toBeTruthy();
     });
 
-    findHeaderButton(root, "History")?.click();
+    setActivePanel("history");
     await vi.waitFor(() => {
       expect(root.querySelector('[data-panel="history"]')).toBeTruthy();
       expect(root.querySelector('[data-panel="review"]')).toBeNull();
     });
 
-    findHeaderButton(root, "Refactor")?.click();
+    setActivePanel("refactor");
     await vi.waitFor(() => {
       expect(root.querySelector('[data-panel="refactor"]')).toBeTruthy();
       expect(root.querySelector('[data-panel="history"]')).toBeNull();
     });
 
-    findHeaderButton(root, "Refactor")?.click();
+    setActivePanel(null);
     await vi.waitFor(() => {
       expect(root.querySelector("[data-panel]")).toBeNull();
     });
 
-    findHeaderButton(root, "History")?.click();
+    setActivePanel("history");
     await vi.waitFor(() => {
       expect(root.querySelector('[data-panel="history"]')).toBeTruthy();
     });
+    const close = Array.from(root.querySelectorAll("button")).find(
+      (button) => button.textContent === "Close history",
+    );
+    close?.click();
     await vi.waitFor(() => {
-      const close = Array.from(root.querySelectorAll("button")).find(
-        (button) => button.textContent === "Close history",
-      );
-      close?.click();
       expect(root.querySelector('[data-panel="history"]')).toBeNull();
     });
   });
 
   it("renders the panel inline in wide mode and as an overlay drawer in compact mode", async () => {
-    const { root, observer } = mount();
+    const { root, observer, setActivePanel } = mount();
     expect(observer).toBeTruthy();
     observer?.trigger(900);
 
-    await vi.waitFor(() => {
-      expect(findHeaderButton(root, "History")?.disabled).toBe(false);
-    });
-    findHeaderButton(root, "History")?.click();
-
+    setActivePanel("history");
     await vi.waitFor(() => {
       expect(root.querySelector('[data-panel="history"]')).toBeTruthy();
     });
@@ -283,22 +267,30 @@ describe("PageView shell", () => {
     expect(paragraph?.classList.contains("truncate")).toBe(false);
     expect(root.textContent).not.toContain("500 ms");
     expect(root.textContent).not.toContain("autosaves after");
+  });
+
+  it("renders the icon-only save status badge in the bottom-right corner", async () => {
+    const { root, state, observer } = mount();
+    observer?.trigger(900);
+
+    const badges = Array.from(root.querySelectorAll<HTMLElement>("[data-save-corner]"));
+    expect(badges).toHaveLength(1);
+    const badge = badges[0]!;
+    expect(badge.dataset["saveCorner"]).toBe("bottom-right");
+    expect(badge.textContent?.trim()).toBe("");
+    expect(badge.dataset["saveState"]).toBe("saved");
+    expect(badge.getAttribute("aria-label")).toBe("Saved");
 
     state.setSaveState("dirty");
     await vi.waitFor(() => {
-      const label = Array.from(root.querySelectorAll("span")).find(
-        (element) => element.textContent === "Unsaved",
-      );
-      expect(label).toBeTruthy();
-      expect(label?.classList.contains("text-warning")).toBe(true);
+      expect(badge.dataset["saveState"]).toBe("dirty");
+      expect(badge.getAttribute("aria-label")).toBe("Unsaved changes");
     });
 
-    state.setSaveState("saved");
+    state.setSaveState("saving");
     await vi.waitFor(() => {
-      const label = Array.from(root.querySelectorAll("span")).find(
-        (element) => element.textContent === "Saved",
-      );
-      expect(label?.classList.contains("text-ink-muted/60")).toBe(true);
+      expect(badge.dataset["saveState"]).toBe("saving");
+      expect(badge.getAttribute("aria-label")).toBe("Saving…");
     });
   });
 

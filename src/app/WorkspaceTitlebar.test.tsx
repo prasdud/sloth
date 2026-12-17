@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 
-import { WorkspaceTitlebar } from "./WorkspaceTitlebar";
+import { WorkspaceTitlebar, type TitlebarPageControls } from "./WorkspaceTitlebar";
 
 describe("WorkspaceTitlebar", () => {
   let dispose: (() => void) | undefined;
@@ -12,7 +12,7 @@ describe("WorkspaceTitlebar", () => {
     document.body.innerHTML = "";
   });
 
-  function mount(sidebarOpen = true) {
+  function mount(sidebarOpen = true, pageControls?: TitlebarPageControls) {
     const onToggleSidebar = vi.fn();
     const onSearch = vi.fn();
     const root = document.createElement("div");
@@ -23,6 +23,7 @@ describe("WorkspaceTitlebar", () => {
           sidebarOpen={sidebarOpen}
           onToggleSidebar={onToggleSidebar}
           onSearch={onSearch}
+          pageControls={pageControls}
         />
       ),
       root,
@@ -57,8 +58,7 @@ describe("WorkspaceTitlebar", () => {
     );
     expect(search).toBeTruthy();
     expect(search?.querySelector("svg")).toBeTruthy();
-    expect(search?.textContent).toContain("Search");
-    expect(search?.textContent).toContain("⌘K");
+    expect(search?.textContent?.trim()).toBe("");
     search?.click();
     expect(onSearch).toHaveBeenCalledOnce();
   });
@@ -68,5 +68,43 @@ describe("WorkspaceTitlebar", () => {
     const toggle = root.querySelector('button[aria-label="Show sidebar"]');
     expect(toggle).toBeTruthy();
     expect(toggle?.getAttribute("aria-expanded")).toBe("false");
+  });
+
+  it("renders Refactor, Review, History, and Focus controls without save text", () => {
+    const onTogglePanel = vi.fn();
+    const onToggleFocus = vi.fn();
+    const { root } = mount(true, {
+      activePanel: "review",
+      focusMode: true,
+      reviewReason: null,
+      refactorReason: "Add an API key in Settings first.",
+      onTogglePanel,
+      onToggleFocus,
+    });
+
+    const refactor = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="Refactor"]',
+    )!;
+    const review = root.querySelector<HTMLButtonElement>('button[aria-label="Review"]')!;
+    const history = root.querySelector<HTMLButtonElement>(
+      'button[aria-label="History"]',
+    )!;
+    const focus = root.querySelector<HTMLButtonElement>('button[aria-label="Focus"]')!;
+
+    expect(refactor.disabled).toBe(true);
+    expect(refactor.title).toBe("Add an API key in Settings first.");
+    expect(review.getAttribute("aria-expanded")).toBe("true");
+    expect(history.getAttribute("aria-expanded")).toBe("false");
+    expect(focus.getAttribute("aria-pressed")).toBe("true");
+
+    review.click();
+    history.click();
+    focus.click();
+    expect(onTogglePanel).toHaveBeenNthCalledWith(1, "review");
+    expect(onTogglePanel).toHaveBeenNthCalledWith(2, "history");
+    expect(onToggleFocus).toHaveBeenCalledOnce();
+
+    expect(root.textContent).not.toContain("Saved");
+    expect(root.textContent).not.toContain("Unsaved");
   });
 });

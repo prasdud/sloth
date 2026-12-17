@@ -1,6 +1,7 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import {
   createEffect,
+  createMemo,
   createResource,
   createSignal,
   onCleanup,
@@ -8,15 +9,18 @@ import {
   Show,
 } from "solid-js";
 
+import { preconditionReasons } from "../ai/preconditions";
+import { activeAiRun } from "../ai/run";
+import { buildAiUnits, unitsWordCount } from "../ai/segments";
 import type { DeleteStrategy, LibraryHealth, PageSummary } from "../lib/ipc";
+import { ai, api } from "../lib/ipc";
 import { isImeComposing } from "../lib/keyboard";
 import { toDomainError } from "../lib/errors";
 import { Button } from "../ui/Button";
 import { Dialog, DialogActions } from "../ui/Dialog";
 import { EmptyState } from "../ui/Panel";
 import { Icon } from "../ui/Icon";
-import { api } from "../lib/ipc";
-import { PageView } from "../pages/PageView";
+import { PageView, type ActivePanel } from "../pages/PageView";
 import { QuickSwitcher } from "../pages/QuickSwitcher";
 import { Sidebar } from "../pages/Sidebar";
 import { createPagesStore } from "../pages/store";
@@ -29,12 +33,47 @@ export function Workspace(props: { health: LibraryHealth }) {
   const store = createPagesStore();
   const [switcherOpen, setSwitcherOpen] = createSignal(false);
   const [sidebarOpen, setSidebarOpen] = createSignal(true);
+  const [activePanel, setActivePanel] = createSignal<ActivePanel | null>(null);
+  const [focusMode, setFocusMode] = createSignal(false);
   const [pendingDelete, setPendingDelete] = createSignal<PageSummary | null>(null);
   const [settingsOpen, setSettingsOpen] = createSignal(false);
   const [keyRevision, setKeyRevision] = createSignal(0);
   const [appInfo] = createResource(() => api.appInfo());
+  const [keyStatus] = createResource(
+    () => keyRevision(),
+    () => ai.keyStatus(),
+  );
   const refreshKeyStatus = () => setKeyRevision((revision) => revision + 1);
   const [strategy, setStrategy] = createSignal<DeleteStrategy>("move_children_up");
+
+  const reasons = createMemo(() => {
+    if (!store.page()) return { review: null, refactor: null };
+    const units = buildAiUnits(store.docJson());
+    return preconditionReasons({
+      keyConfigured: keyStatus.error
+        ? false
+        : keyStatus()
+          ? keyStatus()!.configured
+          : null,
+      unitCount: units.length,
+      wordCount: unitsWordCount(units),
+      activeAiRun: activeAiRun(),
+    });
+  });
+
+  const togglePanel = (panel: ActivePanel) => {
+    if (!store.page()) return;
+    if (panel === "review" && reasons().review !== null) return;
+    if (panel === "refactor" && reasons().refactor !== null) return;
+    setActivePanel((current) => (current === panel ? null : panel));
+  };
+
+  createEffect(() => {
+    if (!store.page()) {
+      setActivePanel(null);
+      setFocusMode(false);
+    }
+  });
 
   onMount(() => {
     void (async () => {
@@ -91,13 +130,13 @@ export function Workspace(props: { health: LibraryHealth }) {
 
     if (event.key.toLowerCase() === "r" && event.shiftKey) {
       event.preventDefault();
-      window.dispatchEvent(new CustomEvent("sloth:review"));
+      togglePanel("review");
       return;
     }
 
     if (event.key.toLowerCase() === "f" && event.shiftKey) {
       event.preventDefault();
-      window.dispatchEvent(new CustomEvent("sloth:refactor"));
+      togglePanel("refactor");
       return;
     }
 
@@ -174,6 +213,18 @@ export function Workspace(props: { health: LibraryHealth }) {
         sidebarOpen={sidebarOpen()}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
         onSearch={() => setSwitcherOpen(true)}
+        pageControls={
+          store.page()
+            ? {
+                activePanel: activePanel(),
+                focusMode: focusMode(),
+                reviewReason: reasons().review,
+                refactorReason: reasons().refactor,
+                onTogglePanel: togglePanel,
+                onToggleFocus: () => setFocusMode((value) => !value),
+              }
+            : undefined
+        }
       />
 
       <div class="flex min-h-0 flex-1">
@@ -215,6 +266,9 @@ export function Workspace(props: { health: LibraryHealth }) {
               store={store}
               readOnly={props.health.readOnly}
               keyRevision={keyRevision()}
+              activePanel={activePanel()}
+              focusMode={focusMode()}
+              onClosePanel={() => setActivePanel(null)}
             />
           </Show>
         </main>
