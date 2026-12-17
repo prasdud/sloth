@@ -28,6 +28,7 @@ const WIDTH_STEP = 8;
 
 interface SidebarProps {
   store: PagesStore;
+  open: boolean;
   onQuickSwitcher: () => void;
   onDeleteRequest: (page: PageSummary) => void;
   onOpenSettings: () => void;
@@ -44,10 +45,20 @@ export function Sidebar(props: SidebarProps) {
   const [notice, setNotice] = createSignal<NoticeState | null>(null);
   const [busy, setBusy] = createSignal(false);
   const [width, setWidth] = createSignal(DEFAULT_WIDTH);
+  const [resizing, setResizing] = createSignal(false);
 
   let noticeTimer: ReturnType<typeof setTimeout> | undefined;
 
   const rows = () => visibleRows(props.store.pages(), props.store.expanded());
+
+  // The sidebar stays mounted so its width can animate. Drop transient inline
+  // interactions when it closes, but keep the user's resized width for reopen.
+  createEffect(() => {
+    if (!props.open) {
+      setMenuFor(null);
+      setRenamingId(null);
+    }
+  });
 
   const announce = (message: string, variant: NoticeVariant = "neutral") => {
     setNotice({ message, variant });
@@ -57,8 +68,11 @@ export function Sidebar(props: SidebarProps) {
     }, 6000);
   };
 
+  let resizeCleanup: (() => void) | undefined;
+
   onCleanup(() => {
     if (noticeTimer !== undefined) clearTimeout(noticeTimer);
+    resizeCleanup?.();
   });
 
   const clampWidth = (value: number) =>
@@ -69,18 +83,30 @@ export function Sidebar(props: SidebarProps) {
     const handle = event.currentTarget as HTMLElement;
     const startX = event.clientX;
     const startWidth = width();
+    setResizing(true);
+    document.body.style.cursor = "col-resize";
+    document.body.classList.add("select-none");
     handle.setPointerCapture?.(event.pointerId);
 
     const onMove = (moveEvent: PointerEvent) => {
       setWidth(clampWidth(startWidth + moveEvent.clientX - startX));
     };
-    const stop = (upEvent: PointerEvent) => {
-      handle.releasePointerCapture?.(upEvent.pointerId);
+    const cleanup = () => {
       handle.removeEventListener("pointermove", onMove);
       handle.removeEventListener("pointerup", stop);
       handle.removeEventListener("pointercancel", stop);
+      document.body.style.cursor = "";
+      document.body.classList.remove("select-none");
+      resizeCleanup = undefined;
+      setResizing(false);
+    };
+    const stop = (upEvent: PointerEvent) => {
+      handle.releasePointerCapture?.(upEvent.pointerId);
+      cleanup();
     };
 
+    resizeCleanup?.();
+    resizeCleanup = cleanup;
     handle.addEventListener("pointermove", onMove);
     handle.addEventListener("pointerup", stop);
     handle.addEventListener("pointercancel", stop);
@@ -201,193 +227,223 @@ export function Sidebar(props: SidebarProps) {
 
   return (
     <aside
-      class="relative flex shrink-0 flex-col overflow-hidden border-r border-line bg-surface/60"
-      style={{ width: `${width()}px` }}
+      id="pages-sidebar"
+      class={`sidebar-shell relative flex shrink-0 justify-end ${
+        props.open ? "" : "pointer-events-none"
+      }`}
+      data-open={props.open ? "true" : "false"}
+      data-resizing={resizing() ? "true" : "false"}
+      style={{ width: `${props.open ? width() : 0}px` }}
       aria-label="Pages"
+      aria-hidden={props.open ? undefined : "true"}
+      inert={!props.open}
     >
       <div
-        class="absolute inset-y-0 right-0 z-20 w-1 cursor-col-resize touch-none bg-transparent transition-colors hover:bg-accent/40 focus-visible:bg-accent/40 focus-visible:outline-none"
-        role="separator"
-        aria-orientation="vertical"
-        aria-label="Resize sidebar"
-        aria-valuemin={MIN_WIDTH}
-        aria-valuemax={MAX_WIDTH}
-        aria-valuenow={width()}
-        tabIndex={0}
-        onPointerDown={startResize}
-        onKeyDown={onResizeKeyDown}
-        onDblClick={() => setWidth(DEFAULT_WIDTH)}
-      />
-
-      <div class="relative flex min-h-0 flex-1 flex-col">
-        <Show
-          when={!props.store.showTrash()}
-          fallback={
-            <TrashList
-              store={props.store}
-              onNotice={announce}
-              onClose={() => props.store.setShowTrash(false)}
-            />
-          }
+        class="sidebar-contents relative flex h-full shrink-0 flex-col border-r border-line bg-surface/60"
+        style={{ width: `${width()}px` }}
+      >
+        <div
+          class="group/resize absolute inset-y-0 right-0 z-20 flex w-2 cursor-col-resize touch-none items-stretch justify-end focus-visible:outline-none"
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          aria-valuemin={MIN_WIDTH}
+          aria-valuemax={MAX_WIDTH}
+          aria-valuenow={width()}
+          tabIndex={0}
+          onPointerDown={startResize}
+          onKeyDown={onResizeKeyDown}
+          onDblClick={() => setWidth(DEFAULT_WIDTH)}
         >
-          <div
-            class="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2 pt-2"
-            role="tree"
-            aria-label="Page tree"
-          >
-            <Show
-              when={rows().length > 0}
-              fallback={
-                <EmptyState
-                  class="px-3 py-6"
-                  title="No pages yet"
-                  description="Create a page to start writing."
-                  actions={
-                    <Button
-                      variant="solid"
-                      title="New page (⌘N)"
-                      onClick={() => void props.store.createPage(null)}
-                    >
-                      <Icon name="plus" size={15} />
-                      New page
-                    </Button>
-                  }
-                />
-              }
-            >
-              <For each={rows()}>
-                {(row, index) => (
-                  <TreeRow
-                    store={props.store}
-                    page={row.page}
-                    depth={row.depth}
-                    hasChildren={row.hasChildren}
-                    expanded={row.expanded}
-                    selected={props.store.selectedId() === row.page.id}
-                    tabbable={
-                      props.store.selectedId() === row.page.id ||
-                      (index() === 0 && !props.store.selectedId())
-                    }
-                    renaming={renamingId() === row.page.id}
-                    menuOpen={menuFor() === row.page.id}
-                    onToggle={() => props.store.toggleExpand(row.page.id)}
-                    onSelect={() => void props.store.select(row.page.id)}
-                    onBeginRename={() => {
-                      setMenuFor(null);
-                      setRenamingId(row.page.id);
-                    }}
-                    onCommitRename={(value) => void commitRename(row.page, value)}
-                    onCancelRename={() => setRenamingId(null)}
-                    onMenu={() =>
-                      setMenuFor(menuFor() === row.page.id ? null : row.page.id)
-                    }
-                    onCloseMenu={() => setMenuFor(null)}
-                    onAddChild={() => {
-                      setMenuFor(null);
-                      void props.store.createPage(row.page.id);
-                    }}
-                    onDuplicate={() => {
-                      setMenuFor(null);
-                      void props.store.duplicatePage(row.page.id);
-                    }}
-                    onExport={() => {
-                      setMenuFor(null);
-                      void exportPage(row.page);
-                    }}
-                    onDelete={() => {
-                      setMenuFor(null);
-                      props.onDeleteRequest(row.page);
-                    }}
-                  />
-                )}
-              </For>
-            </Show>
-          </div>
-        </Show>
+          <span
+            class={`w-[2px] transition-colors duration-150 ${
+              resizing()
+                ? "bg-accent/70"
+                : "bg-transparent group-hover/resize:bg-accent/40 group-focus-visible/resize:bg-accent/55"
+            }`}
+            aria-hidden="true"
+          />
+        </div>
 
-        <Show when={notice()}>
-          {(current) => (
-            <div class="pointer-events-none absolute inset-x-2 bottom-2 z-30">
-              <Notice
-                variant={current().variant}
-                class="pointer-events-auto items-center rounded-lg border shadow-lg backdrop-blur"
-                action={
-                  <Button
-                    variant="ghost"
-                    class="!size-6 !p-0"
-                    title="Dismiss"
-                    aria-label="Dismiss notice"
-                    onClick={() => setNotice(null)}
-                  >
-                    <Icon name="close" size={13} />
-                  </Button>
+        <div class="relative flex min-h-0 flex-1 flex-col">
+          <Show
+            when={!props.store.showTrash()}
+            fallback={
+              <TrashList
+                store={props.store}
+                onNotice={announce}
+                onClose={() => props.store.setShowTrash(false)}
+              />
+            }
+          >
+            <div
+              class="min-h-0 flex-1 space-y-0.5 overflow-y-auto px-1.5 pb-2 pt-2"
+              role="tree"
+              aria-label="Page tree"
+            >
+              <Show
+                when={rows().length > 0}
+                fallback={
+                  <EmptyState
+                    class="px-3 py-6"
+                    title="No pages yet"
+                    description="Create a page to start writing."
+                    actions={
+                      <Button
+                        variant="solid"
+                        title="New page (⌘N)"
+                        onClick={() => void props.store.createPage(null)}
+                      >
+                        <Icon name="plus" size={15} />
+                        New page
+                      </Button>
+                    }
+                  />
                 }
               >
-                {current().message}
-              </Notice>
+                <For each={rows()}>
+                  {(row, index) => (
+                    <TreeRow
+                      store={props.store}
+                      page={row.page}
+                      depth={row.depth}
+                      hasChildren={row.hasChildren}
+                      expanded={row.expanded}
+                      selected={props.store.selectedId() === row.page.id}
+                      tabbable={
+                        props.store.selectedId() === row.page.id ||
+                        (index() === 0 && !props.store.selectedId())
+                      }
+                      renaming={renamingId() === row.page.id}
+                      menuOpen={menuFor() === row.page.id}
+                      onToggle={() => props.store.toggleExpand(row.page.id)}
+                      onSelect={() => void props.store.select(row.page.id)}
+                      onBeginRename={() => {
+                        setMenuFor(null);
+                        setRenamingId(row.page.id);
+                      }}
+                      onCommitRename={(value) => void commitRename(row.page, value)}
+                      onCancelRename={() => setRenamingId(null)}
+                      onMenu={() =>
+                        setMenuFor(menuFor() === row.page.id ? null : row.page.id)
+                      }
+                      onCloseMenu={() => setMenuFor(null)}
+                      onAddChild={() => {
+                        setMenuFor(null);
+                        void props.store.createPage(row.page.id);
+                      }}
+                      onDuplicate={() => {
+                        setMenuFor(null);
+                        void props.store.duplicatePage(row.page.id);
+                      }}
+                      onExport={() => {
+                        setMenuFor(null);
+                        void exportPage(row.page);
+                      }}
+                      onDelete={() => {
+                        setMenuFor(null);
+                        props.onDeleteRequest(row.page);
+                      }}
+                    />
+                  )}
+                </For>
+              </Show>
             </div>
-          )}
-        </Show>
-      </div>
+          </Show>
 
-      <footer class="shrink-0 space-y-1.5 border-t border-line p-2">
-        <Button
-          variant="solid"
-          class="w-full"
-          title="New page (⌘N)"
-          onClick={() => void props.store.createPage(null)}
-        >
-          <Icon name="plus" size={15} />
-          New page
-        </Button>
-        <div class="grid grid-cols-4 gap-1">
-          <Button
-            variant="ghost"
-            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[11px] leading-none"
-            title="Import Markdown"
-            aria-label="Import Markdown"
-            disabled={busy()}
-            onClick={() => void importMarkdown()}
-          >
-            <Icon name="import" size={15} />
-            <span class="truncate">Import</span>
-          </Button>
-          <Button
-            variant="ghost"
-            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[11px] leading-none"
-            title="Export the library as Markdown"
-            aria-label="Export the library as Markdown"
-            disabled={busy()}
-            onClick={() => void exportLibrary()}
-          >
-            <Icon name="upload" size={15} />
-            <span class="truncate">Export</span>
-          </Button>
-          <Button
-            variant={props.store.showTrash() ? "secondary" : "ghost"}
-            class={`!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[11px] leading-none ${
-              props.store.showTrash() ? "!border-accent/40 !bg-accent/12 !text-ink" : ""
-            }`}
-            title="Trash"
-            aria-label="Trash"
-            aria-pressed={props.store.showTrash()}
-            onClick={() => props.store.setShowTrash(!props.store.showTrash())}
-          >
-            <Icon name="trash" size={15} />
-            <span class="truncate">Trash</span>
-          </Button>
-          <Button
-            variant="ghost"
-            class="!h-auto min-w-0 flex-col gap-0.5 !px-1 py-1.5 text-[11px] leading-none"
-            title="Settings"
-            aria-label="Settings"
-            onClick={props.onOpenSettings}
-          >
-            <Icon name="settings" size={15} />
-            <span class="truncate">Settings</span>
-          </Button>
+          <Show when={notice()}>
+            {(current) => (
+              <div class="pointer-events-none absolute inset-x-2 bottom-2 z-30">
+                <Notice
+                  variant={current().variant}
+                  class="pointer-events-auto items-center rounded-lg border bg-surface shadow-lg"
+                  action={
+                    <Button
+                      variant="ghost"
+                      class="!size-6 !p-0"
+                      title="Dismiss"
+                      aria-label="Dismiss notice"
+                      onClick={() => setNotice(null)}
+                    >
+                      <Icon name="close" size={14} />
+                    </Button>
+                  }
+                >
+                  {current().message}
+                </Notice>
+              </div>
+            )}
+          </Show>
         </div>
-      </footer>
+
+        <footer class="shrink-0 space-y-1.5 border-t border-line p-2">
+          <Button
+            variant="solid"
+            size="md"
+            class="w-full"
+            title="New page (⌘N)"
+            onClick={() => void props.store.createPage(null)}
+          >
+            <Icon name="plus" size={15} />
+            New page
+          </Button>
+          <div class="grid grid-cols-4 gap-1">
+            <Button
+              variant="ghost"
+              class="!h-auto min-w-0 flex-col gap-1 rounded-lg !px-1 py-1.5 text-[11px] leading-none"
+              title="Import Markdown"
+              aria-label="Import Markdown"
+              disabled={busy()}
+              onClick={() => void importMarkdown()}
+            >
+              <Icon name="import" size={14} />
+              <span class="truncate">Import</span>
+            </Button>
+            <Button
+              variant="ghost"
+              class="!h-auto min-w-0 flex-col gap-1 rounded-lg !px-1 py-1.5 text-[11px] leading-none"
+              title="Export the library as Markdown"
+              aria-label="Export the library as Markdown"
+              disabled={busy()}
+              onClick={() => void exportLibrary()}
+            >
+              <Icon name="upload" size={14} />
+              <span class="truncate">Export</span>
+            </Button>
+            <Button
+              variant={props.store.showTrash() ? "secondary" : "ghost"}
+              class={`!h-auto min-w-0 flex-col gap-1 rounded-lg !px-1 py-1.5 text-[11px] leading-none ${
+                props.store.showTrash() ? "!border-accent/40 !bg-accent/12 !text-ink" : ""
+              }`}
+              title="Trash"
+              aria-label="Trash"
+              aria-pressed={props.store.showTrash()}
+              onClick={() => props.store.setShowTrash(!props.store.showTrash())}
+            >
+              <span class="relative inline-flex">
+                <Icon name="trash" size={14} />
+                <Show when={props.store.trash().length > 0}>
+                  <span
+                    class="absolute -right-1 -top-0.5 size-1.5 rounded-full bg-warning"
+                    aria-hidden="true"
+                  />
+                </Show>
+              </span>
+              <span class="truncate">Trash</span>
+            </Button>
+            <Button
+              variant="ghost"
+              class="!h-auto min-w-0 flex-col gap-1 rounded-lg !px-1 py-1.5 text-[11px] leading-none"
+              title="Settings"
+              aria-label="Settings"
+              onClick={props.onOpenSettings}
+            >
+              <Icon name="settings" size={14} />
+              <span class="truncate">Settings</span>
+            </Button>
+          </div>
+        </footer>
+      </div>
     </aside>
   );
 }
@@ -480,9 +536,9 @@ function TreeRow(props: TreeRowProps) {
       ref={(element) => {
         rowRef = element;
       }}
-      class="group relative flex h-[30px] items-center gap-0.5 rounded-md pr-1 text-[13px] leading-none outline-none transition-colors hover:bg-line/35 focus-visible:bg-line/45 before:pointer-events-none before:absolute before:inset-x-1 before:top-0 before:z-10 before:h-0.5 before:rounded-full after:pointer-events-none after:absolute after:inset-x-1 after:bottom-0 after:z-10 after:h-0.5 after:rounded-full"
+      class="group relative flex h-[30px] items-center gap-0.5 rounded-md pr-1 text-[13px] leading-none outline-none transition-colors hover:bg-line/40 focus-visible:bg-line/50 before:pointer-events-none before:absolute before:inset-x-2 before:top-0 before:z-10 before:h-0.5 before:rounded-full after:pointer-events-none after:absolute after:inset-x-2 after:bottom-0 after:z-10 after:h-0.5 after:rounded-full"
       classList={{
-        "bg-accent/12 text-ink hover:bg-accent/15": props.selected,
+        "bg-accent/12 font-medium text-ink hover:bg-accent/16": props.selected,
         "text-ink": !props.selected,
         "opacity-40": dragging(),
         "before:content-[''] before:bg-accent": dropPosition() === "before",
@@ -530,9 +586,10 @@ function TreeRow(props: TreeRowProps) {
     >
       <button
         type="button"
-        class="flex size-6 shrink-0 items-center justify-center rounded text-ink-muted transition-colors hover:bg-line/50 hover:text-ink"
-        classList={{ "opacity-0": !props.hasChildren }}
+        class="flex size-5 shrink-0 items-center justify-center rounded text-ink-muted transition-colors hover:bg-line/55 hover:text-ink"
+        classList={{ "opacity-0 pointer-events-none": !props.hasChildren }}
         onClick={(event) => {
+          if (!props.hasChildren) return;
           event.stopPropagation();
           props.onToggle();
         }}
@@ -564,7 +621,7 @@ function TreeRow(props: TreeRowProps) {
               element.select();
             });
           }}
-          class="h-6 min-w-0 flex-1 rounded border border-accent bg-canvas px-1.5 text-[13px] leading-none outline-none"
+          class="h-6 min-w-0 flex-1 rounded-md border border-accent bg-surface px-1.5 text-[13px] font-normal leading-none text-ink outline-none"
           value={props.page.title}
           aria-label="Rename page"
           onClick={(event) => event.stopPropagation()}
@@ -594,7 +651,7 @@ function TreeRow(props: TreeRowProps) {
           }}
           type="button"
           class="flex size-6 items-center justify-center rounded text-ink-muted opacity-0 transition-[opacity,background-color,color] duration-150 hover:bg-line/60 hover:text-ink group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100"
-          classList={{ "opacity-100": props.menuOpen }}
+          classList={{ "opacity-100 bg-line/60 text-ink": props.menuOpen }}
           onClick={(event) => {
             event.stopPropagation();
             props.onMenu();
@@ -651,11 +708,16 @@ function TrashList(props: {
   };
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col">
+    <div class="panel-enter flex min-h-0 flex-1 flex-col">
       <div class="flex h-10 shrink-0 items-center justify-between gap-2 border-b border-line px-2">
         <div class="flex min-w-0 items-center gap-1.5 px-1">
           <Icon name="trash" size={14} class="text-ink-muted" />
           <h2 class="truncate text-xs font-semibold tracking-tight text-ink">Trash</h2>
+          <Show when={props.store.trash().length > 0}>
+            <span class="rounded-full bg-line/60 px-1.5 py-0.5 text-[10px] font-medium leading-none text-ink-muted">
+              {props.store.trash().length}
+            </span>
+          </Show>
         </div>
         <Button variant="ghost" title="Back to pages" onClick={props.onClose}>
           <Icon name="chevron-left" size={14} />
@@ -677,29 +739,27 @@ function TrashList(props: {
           <ul class="space-y-0.5" aria-label="Deleted pages">
             <For each={props.store.trash()}>
               {(page) => (
-                <li class="flex min-h-8 items-center gap-1 rounded-md px-2 py-1 text-[13px] hover:bg-line/35">
-                  <span class="min-w-0 flex-1 truncate" title={page.title}>
+                <li class="flex min-h-8 items-center gap-1 rounded-md px-2 py-1 text-[13px] transition-colors hover:bg-line/40">
+                  <span class="min-w-0 flex-1 truncate text-ink" title={page.title}>
                     {page.title}
                   </span>
                   <Button
                     variant="ghost"
-                    class="!h-6 !px-1.5 text-[11px]"
+                    class="!size-6 !p-0 text-ink-muted hover:!bg-accent/12 hover:!text-accent"
                     title={`Restore ${page.title}`}
                     aria-label={`Restore ${page.title}`}
                     onClick={() => void restore(page.id)}
                   >
-                    <Icon name="restore" size={13} />
-                    Restore
+                    <Icon name="restore" size={14} />
                   </Button>
                   <Button
                     variant="ghost"
-                    class="!h-6 !px-1.5 text-[11px] !text-danger hover:!bg-danger/10"
+                    class="!size-6 !p-0 !text-danger hover:!bg-danger/10"
                     title={`Delete ${page.title} permanently`}
                     aria-label={`Delete ${page.title} permanently`}
                     onClick={() => setPendingPurge(page)}
                   >
-                    <Icon name="trash" size={13} />
-                    Delete
+                    <Icon name="trash" size={14} />
                   </Button>
                 </li>
               )}

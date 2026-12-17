@@ -79,6 +79,7 @@ describe("Sidebar", () => {
       onDeleteRequest?: (page: PageSummary) => void;
       onOpenSettings?: () => void;
     } = {},
+    open: () => boolean = () => true,
   ) {
     const fake = createFakeStore(options);
     const root = document.createElement("div");
@@ -87,6 +88,7 @@ describe("Sidebar", () => {
       () => (
         <Sidebar
           store={fake.store}
+          open={open()}
           onQuickSwitcher={() => {}}
           onDeleteRequest={handlers.onDeleteRequest ?? (() => {})}
           onOpenSettings={handlers.onOpenSettings ?? (() => {})}
@@ -124,6 +126,83 @@ describe("Sidebar", () => {
     expect(aside.style.width).toBe("320px");
   });
 
+  it("keeps the same sidebar mounted while closing and reopens at its resized width", () => {
+    const [open, setOpen] = createSignal(true);
+    const { root } = mount({}, {}, open);
+    const aside = root.querySelector<HTMLElement>("aside")!;
+    const handle = root.querySelector<HTMLElement>('[role="separator"]')!;
+
+    handle.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    expect(aside.style.width).toBe("248px");
+    expect(aside.dataset["open"]).toBe("true");
+    expect(aside.hasAttribute("aria-hidden")).toBe(false);
+    expect(aside.inert).toBe(false);
+
+    const trigger = root.querySelector<HTMLButtonElement>(
+      '[role="treeitem"] button[aria-label="Page actions"]',
+    )!;
+    trigger.click();
+    expect(document.querySelector('[role="menu"]')).not.toBeNull();
+
+    setOpen(false);
+    expect(root.querySelector("aside")).toBe(aside);
+    expect(aside.style.width).toBe("0px");
+    expect(aside.classList.contains("justify-end")).toBe(true);
+    expect(aside.querySelector<HTMLElement>(".sidebar-contents")?.style.width).toBe(
+      "248px",
+    );
+    expect(aside.dataset["open"]).toBe("false");
+    expect(aside.getAttribute("aria-hidden")).toBe("true");
+    expect(aside.inert).toBe(true);
+    expect(aside.classList.contains("pointer-events-none")).toBe(true);
+    expect(document.querySelector('[role="menu"]')).toBeNull();
+
+    setOpen(true);
+    expect(root.querySelector("aside")).toBe(aside);
+    expect(aside.style.width).toBe("248px");
+    expect(aside.dataset["open"]).toBe("true");
+    expect(aside.hasAttribute("aria-hidden")).toBe(false);
+    expect(aside.inert).toBe(false);
+    expect(aside.classList.contains("pointer-events-none")).toBe(false);
+  });
+
+  it("disables width easing while pointer-resizing the sidebar", () => {
+    const { root } = mount();
+    const aside = root.querySelector<HTMLElement>("aside")!;
+    const handle = root.querySelector<HTMLElement>('[role="separator"]')!;
+    expect(aside.dataset["resizing"]).toBe("false");
+
+    handle.dispatchEvent(
+      new MouseEvent("pointerdown", {
+        bubbles: true,
+        clientX: 240,
+      }) as unknown as PointerEvent,
+    );
+    expect(aside.dataset["resizing"]).toBe("true");
+    expect(document.body.style.cursor).toBe("col-resize");
+    expect(document.body.classList.contains("select-none")).toBe(true);
+
+    handle.dispatchEvent(
+      new MouseEvent("pointermove", {
+        bubbles: true,
+        clientX: 280,
+      }) as unknown as PointerEvent,
+    );
+    expect(aside.style.width).toBe("280px");
+
+    handle.dispatchEvent(
+      new MouseEvent("pointerup", {
+        bubbles: true,
+        clientX: 280,
+      }) as unknown as PointerEvent,
+    );
+    expect(aside.dataset["resizing"]).toBe("false");
+    expect(document.body.style.cursor).toBe("");
+    expect(document.body.classList.contains("select-none")).toBe(false);
+  });
+
   it("keeps a stable footer with all actions and Trash active state", () => {
     const { root, spies } = mount({}, { onOpenSettings: vi.fn() });
     const footer = root.querySelector("footer")!;
@@ -152,6 +231,7 @@ describe("Sidebar", () => {
 
     const menu = document.querySelector<HTMLElement>('[role="menu"]')!;
     expect(menu).not.toBeNull();
+    expect(menu.querySelector('[role="separator"]')).not.toBeNull();
     const items = Array.from(
       menu.querySelectorAll<HTMLButtonElement>('[role="menuitem"]'),
     );

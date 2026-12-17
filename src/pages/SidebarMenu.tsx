@@ -1,5 +1,5 @@
 import { autoUpdate, computePosition, flip, offset, shift, size } from "@floating-ui/dom";
-import { createEffect, createSignal, For, onCleanup, onMount } from "solid-js";
+import { createEffect, createSignal, For, onCleanup, onMount, Show } from "solid-js";
 import { Portal } from "solid-js/web";
 
 import { Icon, type IconName } from "../ui/Icon";
@@ -136,23 +136,29 @@ export function SidebarMenu(props: {
       >
         <For each={props.items}>
           {(item, index) => (
-            <button
-              ref={(element) => {
-                itemEls[index()] = element;
-              }}
-              type="button"
-              class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors hover:bg-line/50 focus-visible:bg-line/60 focus-visible:outline-none"
-              classList={{
-                "text-danger": item.danger,
-                "text-ink": !item.danger,
-              }}
-              role="menuitem"
-              tabIndex={-1}
-              onClick={item.onSelect}
-            >
-              <Icon name={item.icon} size={14} />
-              <span class="min-w-0 flex-1 truncate">{item.label}</span>
-            </button>
+            <>
+              <Show when={item.danger && index() > 0}>
+                <div class="my-1 border-t border-line/70" role="separator" />
+              </Show>
+              <button
+                ref={(element) => {
+                  itemEls[index()] = element;
+                }}
+                type="button"
+                class="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors focus-visible:outline-none"
+                classList={{
+                  "text-danger hover:bg-danger/10 focus-visible:bg-danger/12":
+                    item.danger,
+                  "text-ink hover:bg-line/50 focus-visible:bg-line/60": !item.danger,
+                }}
+                role="menuitem"
+                tabIndex={-1}
+                onClick={item.onSelect}
+              >
+                <Icon name={item.icon} size={14} />
+                <span class="min-w-0 flex-1 truncate">{item.label}</span>
+              </button>
+            </>
           )}
         </For>
       </div>

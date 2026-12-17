@@ -45,6 +45,9 @@ describe("WorkspaceTitlebar", () => {
       'button[aria-label="Hide sidebar"]',
     );
     expect(toggle).toBeTruthy();
+    expect(toggle?.id).toBe("pages-sidebar-toggle");
+    expect(toggle?.getAttribute("aria-controls")).toBe("pages-sidebar");
+    expect(toggle?.getAttribute("aria-expanded")).toBe("true");
     expect(toggle?.classList.contains("[-webkit-app-region:no-drag]")).toBe(true);
     toggle?.click();
     expect(onToggleSidebar).toHaveBeenCalledOnce();
@@ -62,6 +65,8 @@ describe("WorkspaceTitlebar", () => {
 
   it("labels the toggle for the next sidebar state", () => {
     const { root } = mount(false);
-    expect(root.querySelector('button[aria-label="Show sidebar"]')).toBeTruthy();
+    const toggle = root.querySelector('button[aria-label="Show sidebar"]');
+    expect(toggle).toBeTruthy();
+    expect(toggle?.getAttribute("aria-expanded")).toBe("false");
   });
 });

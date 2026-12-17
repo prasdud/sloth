@@ -1,5 +1,12 @@
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { createResource, createSignal, onCleanup, onMount, Show } from "solid-js";
+import {
+  createEffect,
+  createResource,
+  createSignal,
+  onCleanup,
+  onMount,
+  Show,
+} from "solid-js";
 
 import type { DeleteStrategy, LibraryHealth, PageSummary } from "../lib/ipc";
 import { isImeComposing } from "../lib/keyboard";
@@ -58,6 +65,16 @@ export function Workspace(props: { health: LibraryHealth }) {
   };
 
   const closeSwitcher = () => setSwitcherOpen(false);
+
+  // If the shortcut closes the sidebar while focus is inside it, hand focus
+  // back to the titlebar toggle instead of stranding it in an inert subtree.
+  createEffect(() => {
+    if (sidebarOpen()) return;
+    const sidebar = document.getElementById("pages-sidebar");
+    if (sidebar?.contains(document.activeElement)) {
+      document.getElementById("pages-sidebar-toggle")?.focus();
+    }
+  });
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (isImeComposing(event)) return;
@@ -160,17 +177,16 @@ export function Workspace(props: { health: LibraryHealth }) {
       />
 
       <div class="flex min-h-0 flex-1">
-        <Show when={sidebarOpen()}>
-          <Sidebar
-            store={store}
-            onQuickSwitcher={() => setSwitcherOpen(true)}
-            onDeleteRequest={(page) => {
-              setStrategy("move_children_up");
-              setPendingDelete(page);
-            }}
-            onOpenSettings={() => setSettingsOpen(true)}
-          />
-        </Show>
+        <Sidebar
+          store={store}
+          open={sidebarOpen()}
+          onQuickSwitcher={() => setSwitcherOpen(true)}
+          onDeleteRequest={(page) => {
+            setStrategy("move_children_up");
+            setPendingDelete(page);
+          }}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
 
         <main class="flex min-w-0 flex-1 flex-col">
           <Show

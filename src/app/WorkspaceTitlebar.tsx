@@ -10,13 +10,17 @@ export function WorkspaceTitlebar(props: {
   return (
     <header class="titlebar-drag flex h-10 shrink-0 items-center gap-2 border-b border-line bg-surface/60 pl-[76px] pr-3">
       <Button
+        id="pages-sidebar-toggle"
         variant="ghost"
         size="sm"
-        class="[-webkit-app-region:no-drag] -ml-1 !size-7 !px-0"
+        class={`[-webkit-app-region:no-drag] -ml-1 !size-7 !px-0 ${
+          props.sidebarOpen ? "!text-ink" : "!text-ink-muted"
+        }`}
         onClick={props.onToggleSidebar}
         title={props.sidebarOpen ? "Hide sidebar (⌘\\)" : "Show sidebar (⌘\\)"}
         aria-label={props.sidebarOpen ? "Hide sidebar" : "Show sidebar"}
-        aria-pressed={props.sidebarOpen}
+        aria-controls="pages-sidebar"
+        aria-expanded={props.sidebarOpen}
       >
         <Icon name="sidebar" size={16} />
       </Button>
@@ -28,14 +32,16 @@ export function WorkspaceTitlebar(props: {
         <Button
           variant="secondary"
           size="sm"
-          class="[-webkit-app-region:no-drag] gap-2 px-2.5"
+          class="[-webkit-app-region:no-drag] min-w-[148px] justify-between gap-2 bg-canvas px-2.5 font-normal text-ink-muted shadow-none hover:border-ink-muted/35 hover:bg-surface hover:text-ink sm:min-w-[184px]"
           onClick={props.onSearch}
           title="Search pages (⌘K)"
           aria-label="Search pages (⌘K)"
         >
-          <Icon name="search" size={14} />
-          <span>Search</span>
-          <kbd class="ml-1 rounded border border-line bg-canvas px-1.5 py-0.5 font-sans text-[10px] leading-none text-ink-muted">
+          <span class="flex items-center gap-1.5">
+            <Icon name="search" size={14} />
+            <span>Search</span>
+          </span>
+          <kbd class="rounded border border-line bg-surface px-1.5 py-0.5 font-sans text-[10px] leading-none text-ink-muted">
             ⌘K
           </kbd>
         </Button>

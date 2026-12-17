@@ -168,7 +168,10 @@ export function PageView(props: {
       }}
       class="relative flex min-h-0 flex-1 flex-col"
     >
-      <header class={`panel-enter shrink-0 ${gutter()} pb-3 pt-4`} style={titleOffset()}>
+      <header
+        class={`panel-enter shrink-0 ${gutter()} pb-3 pt-4 transition-[padding] duration-[240ms] ease-[cubic-bezier(0.4,0,0.2,1)]`}
+        style={titleOffset()}
+      >
         <div class="mx-auto flex w-full max-w-[72ch] flex-wrap items-center gap-x-3 gap-y-2 text-base">
           <input
             class="min-w-[12rem] flex-1 basis-56 bg-transparent text-2xl font-semibold leading-tight tracking-tight outline-none placeholder:text-ink-muted/60 disabled:cursor-default"
@@ -294,7 +297,7 @@ export function PageView(props: {
 
       <div class="relative flex min-h-0 flex-1">
         <div
-          class={`flex min-h-0 min-w-0 flex-1 flex-col ${
+          class={`flex min-h-0 min-w-0 flex-1 flex-col [&>div>div:first-child]:transition-[padding] [&>div>div:first-child]:duration-[240ms] [&>div>div:first-child]:ease-[cubic-bezier(0.4,0,0.2,1)] ${
             compact() ? "[&>div>div:first-child]:px-5" : "[&>div>div:first-child]:px-10"
           }`}
         >
