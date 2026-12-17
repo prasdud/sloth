@@ -60,6 +60,7 @@ Keychain; your notes live in a folder you own. See `SECURITY.md`.
 ## Documentation
 
 - `docs/user-guide.md` — install, BYOK, Review vs Refactor, history, backups.
+- `docs/themes.md` — the one-file theme contract and adding a bundled theme.
 - `AGENTS.md` — the engineering contract and scope.
 - `SECURITY.md` — threat model and dependency licence audit.
 

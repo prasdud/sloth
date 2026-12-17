@@ -295,6 +295,7 @@ the spec rather than silently missing it.
 | 2026-12-04 | Name `Sloth Note`, cask `sloth-note` | `sloth` cask is taken by an existing macOS app |
 | 2026-12-04 | No attachments/images in v1 | Keep the first release focused on prose |
 | 2026-12-04 | No sync/accounts/collaboration in v1 | Schema carries IDs and revisions, but no server work |
+| 2026-12-18 | Named file-based themes with Eden White default; no follow-system | One CSS file per palette in `src/app/themes/` owns its values; filenames are stable IDs; legacy preferences resolve without migration |
 
 Add new decisions here when they change product behavior. Do not rewrite old
 rows.

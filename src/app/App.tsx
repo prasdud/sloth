@@ -17,16 +17,16 @@ export default function App() {
   const [boot] = createResource(() => api.libraryState());
   const [health, setHealth] = createSignal<LibraryHealth | null>(null);
 
-  // Theme is a per-user preference: apply it before the workspace mounts so
-  // light/dark never flashes. Onboarding has no library yet, so it skips this.
+  // Theme is a per-library preference: apply it before the workspace mounts so
+  // the selected palette never flashes. Onboarding uses the Eden White default.
   const [themeReady] = createResource(
     () => health(),
     async () => {
       try {
-        const theme = await api.settingsGet("ui.theme");
-        if (theme) applyWindowTheme(theme);
+        applyWindowTheme(await api.settingsGet("ui.theme"));
       } catch {
         // Cosmetic only: never block the workspace on a theme preference.
+        applyWindowTheme();
       }
       return true;
     },

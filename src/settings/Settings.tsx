@@ -9,7 +9,8 @@ import {
   Show,
 } from "solid-js";
 
-import { applyWindowTheme } from "../app/theme";
+import { applyWindowTheme, resolveTheme } from "../app/theme";
+import { themes } from "../app/themes";
 import { toDomainError } from "../lib/errors";
 import { ai, api, type BackupFile, type LibraryHealth, type Prompts } from "../lib/ipc";
 import { Button } from "../ui/Button";
@@ -22,10 +23,11 @@ import { EmptyState } from "../ui/Panel";
 import { PathText } from "../ui/PathText";
 import { baseUrlError, promptError } from "./validation";
 
-type Tab = "general" | "ai" | "prompts" | "data" | "about";
+type Tab = "general" | "themes" | "ai" | "prompts" | "data" | "about";
 
 const TABS: Array<{ id: Tab; label: string }> = [
   { id: "general", label: "General" },
+  { id: "themes", label: "Themes" },
   { id: "ai", label: "AI Provider" },
   { id: "prompts", label: "Prompts" },
   { id: "data", label: "Data" },
@@ -162,6 +164,9 @@ export function Settings(props: {
             <Show when={tab() === "general"}>
               <GeneralTab health={props.health} />
             </Show>
+            <Show when={tab() === "themes"}>
+              <ThemesTab />
+            </Show>
             <Show when={tab() === "ai"}>
               <ProviderTab onKeyChange={props.onKeyChange} />
             </Show>
@@ -182,8 +187,22 @@ export function Settings(props: {
 }
 
 function GeneralTab(props: { health: LibraryHealth }) {
+  return (
+    <div class="space-y-5">
+      <Field label="Library" hint="Notes and backups are stored in this folder.">
+        <PathText value={props.health.libraryPath} class="w-full" />
+      </Field>
+
+      <p class="border-t border-line pt-4 text-xs leading-relaxed text-ink-muted">
+        No account, no telemetry. Network access is limited to the provider you configure.
+      </p>
+    </div>
+  );
+}
+
+function ThemesTab() {
   const [theme, setTheme] = createSignal(
-    document.documentElement.dataset["theme"] ?? "system",
+    resolveTheme(document.documentElement.dataset["theme"]),
   );
 
   const applyTheme = async (value: string) => {
@@ -197,40 +216,21 @@ function GeneralTab(props: { health: LibraryHealth }) {
   };
 
   return (
-    <div class="space-y-5">
-      <Field label="Library" hint="Notes and backups are stored in this folder.">
-        <PathText value={props.health.libraryPath} class="w-full" />
-      </Field>
-
-      <Field label="Theme" hint="Applies immediately and is remembered per library.">
-        <div
-          class="inline-flex rounded-lg border border-line bg-canvas p-0.5"
-          role="group"
-          aria-label="Theme"
-        >
-          <For each={["system", "light", "dark"]}>
-            {(option) => (
-              <button
-                class="h-7 rounded-md px-3 text-xs font-medium capitalize transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-                classList={{
-                  "bg-accent text-accent-contrast shadow-sm": theme() === option,
-                  "text-ink-muted hover:bg-line/45 hover:text-ink": theme() !== option,
-                }}
-                type="button"
-                aria-pressed={theme() === option}
-                onClick={() => void applyTheme(option)}
-              >
-                {option}
-              </button>
-            )}
-          </For>
-        </div>
-      </Field>
-
-      <p class="border-t border-line pt-4 text-xs leading-relaxed text-ink-muted">
-        No account, no telemetry. Network access is limited to the provider you configure.
-      </p>
-    </div>
+    <Field label="Theme" hint="Applies immediately and is remembered per library.">
+      <select
+        class={SELECT_CLASS}
+        aria-label="Theme"
+        value={theme()}
+        onChange={(event) => {
+          const value = event.currentTarget.value;
+          if (value !== theme()) void applyTheme(value);
+        }}
+      >
+        <For each={themes}>
+          {(option) => <option value={option.id}>{option.label}</option>}
+        </For>
+      </select>
+    </Field>
   );
 }
 

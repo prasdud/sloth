@@ -43,6 +43,8 @@ CI runs exactly these on macOS.
   provider in CI.
 - No new dependency without a stated reason and a license check (bundle size
   matters too).
+- Bundle themes as one CSS file per palette in `src/app/themes/`; see
+  `docs/themes.md`. Do not add a central theme registry or a follow-system option.
 - Do not build v2 features: no sync, accounts, collaboration, plugins,
   attachments, or top tabs.
 

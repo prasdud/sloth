@@ -83,11 +83,59 @@ describe("App startup", () => {
     });
     expect(root.querySelector("[data-workspace]")).toBeNull();
 
-    releaseTheme("dark");
+    releaseTheme("eden-green");
     await vi.waitFor(() => {
       expect(root.querySelector('[data-workspace="/Library"]')).toBeTruthy();
     });
-    expect(document.documentElement.dataset["theme"]).toBe("dark");
+    expect(document.documentElement.dataset["theme"]).toBe("eden-green");
+  });
+
+  it("resolves legacy, missing, and unknown stored themes before the workspace", async () => {
+    const cases: Array<[string | null, string]> = [
+      ["dark", "eden-green"],
+      ["light", "eden-white"],
+      ["system", "eden-white"],
+      [null, "eden-white"],
+      ["removed-theme", "eden-white"],
+    ];
+    for (const [stored, expected] of cases) {
+      dispose?.();
+      dispose = undefined;
+      document.body.innerHTML = "";
+      const state: LibraryState = {
+        active: "/Library",
+        defaultDir: "/Library",
+        recent: [],
+        health: healthy,
+        error: null,
+      };
+      mocks.api.libraryState.mockResolvedValue(state);
+      mocks.api.settingsGet.mockResolvedValue(stored);
+
+      const root = mount();
+      await vi.waitFor(() => {
+        expect(root.querySelector('[data-workspace="/Library"]')).toBeTruthy();
+      });
+      expect(document.documentElement.dataset["theme"]).toBe(expected);
+    }
+  });
+
+  it("falls back to Eden White when reading the preference fails", async () => {
+    const state: LibraryState = {
+      active: "/Library",
+      defaultDir: "/Library",
+      recent: [],
+      health: healthy,
+      error: null,
+    };
+    mocks.api.libraryState.mockResolvedValue(state);
+    mocks.api.settingsGet.mockRejectedValue(new Error("read failed"));
+
+    const root = mount();
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-workspace="/Library"]')).toBeTruthy();
+    });
+    expect(document.documentElement.dataset["theme"]).toBe("eden-white");
   });
 
   it("keeps onboarding available without a healthy library", async () => {

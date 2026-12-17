@@ -32,6 +32,12 @@ it later.
 - `⌘S` saves immediately; otherwise edits autosave 500 ms after you stop typing.
 - Focus mode dims everything except the block you are in.
 
+## Appearance
+
+Settings → Themes lets you choose a named theme: Eden White by default, or Eden
+Green. The selection applies immediately and is remembered per library. Sloth
+Note does not follow the macOS appearance automatically; pick the theme you want.
+
 ## Bring your own key (BYOK)
 
 1. Settings → AI Provider.

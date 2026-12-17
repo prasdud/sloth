@@ -30,8 +30,8 @@ the traps for the next phase.
 
 ## Current numbers
 
-- Frontend: 83 Vitest tests across 15 files.
-- Rust: 111 tests across 12 binaries.
+- Frontend: 252 Vitest tests across 42 files.
+- Rust: 120 tests across 12 binaries (1 ignored perf test).
 - Editor keystroke p95 at 25k words: 0.64 ms in jsdom (lower bound).
 - Release cold start 159–471 ms; idle RSS 96–107 MB.
 - `pnpm typecheck`, `pnpm lint`, `pnpm format:check`, `pnpm build`,
