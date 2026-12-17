@@ -2,7 +2,14 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-import { discoverThemes, isThemeId, themes } from "./index";
+import {
+  discoverThemes,
+  getThemePalette,
+  isThemeId,
+  themePalettes,
+  themes,
+  themeSwatches,
+} from "./index";
 
 const THEME_TOKENS = [
   "canvas",
@@ -101,6 +108,24 @@ describe("theme discovery", () => {
     expect(isThemeId("eden-white")).toBe(true);
     expect(isThemeId("eden-green")).toBe(true);
     expect(isThemeId("system")).toBe(false);
+  });
+
+  it("extracts palettes and representative hue swatches from bundled theme files", () => {
+    expect(themePalettes["eden-white"]?.scheme).toBe("light");
+    expect(themePalettes["eden-white"]?.canvas).toBe("oklch(98% 0.004 100)");
+    expect(themePalettes["eden-green"]?.scheme).toBe("dark");
+    expect(themePalettes["eden-green"]?.accent).toBe("oklch(74% 0.11 145)");
+
+    const swatches = themeSwatches(getThemePalette("eden-green"));
+    expect(swatches.map((swatch) => swatch.label)).toEqual([
+      "Canvas",
+      "Surface",
+      "Ink",
+      "Accent",
+      "Review",
+      "Flag",
+    ]);
+    expect(swatches[3]?.color).toBe("oklch(74% 0.11 145)");
   });
 
   it("derives labels from filenames and rejects invalid or duplicate IDs", () => {

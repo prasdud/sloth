@@ -67,6 +67,14 @@ the configured provider. Never log page text, keys, or headers.
 One phase or one coherent chunk per commit. Describe what is verified, not just
 what changed. Use conventional-ish prefixes (`feat(phase-n):`, `fix:`, `docs:`).
 
+## Changelog and releases
+
+- Record notable changes under `Unreleased` in `CHANGELOG.md`.
+- At release, move those notes to a versioned, dated section and update the
+  comparison links. Do not add later commits to an already-tagged version.
+- Create or update GitHub release notes from the matching changelog section so
+  the changelog and published releases stay in sync.
+
 ## License
 
 MIT. By contributing you agree your work is licensed under it.

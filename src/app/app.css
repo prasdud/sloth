@@ -114,6 +114,39 @@ body {
   transition: none;
 }
 
+/* Smooth theme preview morphing and staggered hue swatch transitions. */
+.theme-stage-surface {
+  transition:
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    color 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theme-swatch-chip {
+  transition:
+    background-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 200ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition-delay: var(--swatch-delay, 0ms), var(--swatch-delay, 0ms), 0ms;
+}
+
+.theme-swatch-item:hover .theme-swatch-chip {
+  transform: scale(1.1);
+}
+
+.theme-hue-dot {
+  transition:
+    transform 220ms cubic-bezier(0.22, 1, 0.36, 1),
+    margin-left 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.theme-card:hover .theme-hue-dot,
+.theme-card:focus-visible .theme-hue-dot,
+.theme-card[aria-checked="true"] .theme-hue-dot {
+  margin-left: 2px;
+  transform: scale(1.06);
+}
+
 /* Thin, quiet scrollbars derived from the active theme palette. */
 ::-webkit-scrollbar {
   width: 9px;

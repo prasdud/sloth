@@ -137,18 +137,20 @@ Settings gains a **Themes** tab between **General** and **AI Provider**. General
 retains the library information and privacy copy; the old three-way theme control
 is removed.
 
-The Themes tab contains one labelled native select:
+The Themes tab contains a radio-card group and live palette preview:
 
 - every option comes from the discovered theme registry;
 - the two initial options are Eden Green and Eden White in deterministic label
   order;
 - there is no System option and no separate light/dark segmented control;
-- changing the option applies the theme immediately and saves its ID through
-  `api.settingsSet("ui.theme", id)`.
+- hovering an option previews its palette without changing the active or saved
+  theme;
+- clicking or arrow-navigating applies the theme immediately and saves its ID
+  through `api.settingsSet("ui.theme", id)`.
 
-A native select keeps the interaction keyboard-accessible and allows additional
-themes without redesigning the layout. Theme previews and custom color editing
-are deliberately excluded.
+The radio group supports arrow keys, Home, End, and roving tabindex. Palette
+metadata is parsed from the same bundled CSS so adding a theme still requires
+only one file. Custom color editing remains deliberately excluded.
 
 ## 7. Persistence and failures
 

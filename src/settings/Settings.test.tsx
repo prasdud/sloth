@@ -221,36 +221,82 @@ describe("Settings", () => {
     expect(tab(root, "general").getAttribute("aria-selected")).toBe("true");
   });
 
-  it("lists discovered named themes and applies and saves a selection immediately", async () => {
+  it("lists discovered named themes with hue previews and applies and saves immediately", async () => {
     document.documentElement.dataset["theme"] = "eden-white";
     mocks.settingsSet.mockClear();
     const { root } = mount();
     tab(root, "themes").click();
-    const select = root.querySelector<HTMLSelectElement>('select[aria-label="Theme"]')!;
-    expect(
-      Array.from(select.options).map((option) => [option.value, option.textContent]),
-    ).toEqual([
-      ["eden-green", "Eden Green"],
-      ["eden-white", "Eden White"],
-    ]);
-    expect(select.value).toBe("eden-white");
 
-    select.value = "eden-green";
-    select.dispatchEvent(new Event("change", { bubbles: true }));
+    const group = root.querySelector<HTMLElement>(
+      '[role="radiogroup"][aria-label="Theme"]',
+    )!;
+    expect(group).toBeTruthy();
+    const radios = Array.from(
+      group.querySelectorAll<HTMLButtonElement>('[role="radio"]'),
+    );
+    expect(
+      radios.map((radio) => [
+        radio.dataset["themeOption"],
+        radio.getAttribute("aria-checked"),
+      ]),
+    ).toEqual([
+      ["eden-green", "false"],
+      ["eden-white", "true"],
+    ]);
+
+    const stage = root.querySelector<HTMLElement>("[data-theme-preview]")!;
+    expect(stage.dataset["themePreview"]).toBe("eden-white");
+    const swatches = Array.from(stage.querySelectorAll<HTMLElement>("[data-swatch]"));
+    expect(swatches.map((swatch) => swatch.dataset["swatch"])).toEqual([
+      "canvas",
+      "surface",
+      "ink",
+      "accent",
+      "warning",
+      "danger",
+    ]);
+
+    // Hover previews the theme's hues in the live stage without committing it.
+    radios[0]!.dispatchEvent(new MouseEvent("mouseenter", { bubbles: true }));
+    expect(stage.dataset["themePreview"]).toBe("eden-green");
+    expect(document.documentElement.dataset["theme"]).toBe("eden-white");
+    expect(mocks.settingsSet).not.toHaveBeenCalled();
+
+    radios[0]!.dispatchEvent(new MouseEvent("mouseleave", { bubbles: true }));
+    expect(stage.dataset["themePreview"]).toBe("eden-white");
+
+    // Clicking or arrow-navigating selects, applies, and persists the theme immediately.
+    radios[0]!.click();
     await flush();
     expect(document.documentElement.dataset["theme"]).toBe("eden-green");
     expect(mocks.settingsSet).toHaveBeenCalledWith("ui.theme", "eden-green");
+    expect(radios[0]!.getAttribute("aria-checked")).toBe("true");
+    expect(stage.dataset["themePreview"]).toBe("eden-green");
+
+    radios[0]!.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
+    await flush();
+    expect(document.documentElement.dataset["theme"]).toBe("eden-white");
+    expect(mocks.settingsSet).toHaveBeenLastCalledWith("ui.theme", "eden-white");
+    expect(radios[1]!.getAttribute("aria-checked")).toBe("true");
   });
 
   it("shows the canonical named theme for legacy preferences", () => {
     document.documentElement.dataset["theme"] = "dark";
     const { root } = mount();
     tab(root, "themes").click();
-    const select = root.querySelector<HTMLSelectElement>('select[aria-label="Theme"]')!;
-    expect(select.value).toBe("eden-green");
-    expect(Array.from(select.options).map((option) => option.value)).toEqual([
-      "eden-green",
-      "eden-white",
+    const radios = Array.from(
+      root.querySelectorAll<HTMLButtonElement>('[role="radio"][data-theme-option]'),
+    );
+    expect(
+      radios.map((radio) => [
+        radio.dataset["themeOption"],
+        radio.getAttribute("aria-checked"),
+      ]),
+    ).toEqual([
+      ["eden-green", "true"],
+      ["eden-white", "false"],
     ]);
   });
 

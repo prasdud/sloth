@@ -9,8 +9,6 @@ import {
   Show,
 } from "solid-js";
 
-import { applyWindowTheme, resolveTheme } from "../app/theme";
-import { themes } from "../app/themes";
 import { toDomainError } from "../lib/errors";
 import { ai, api, type BackupFile, type LibraryHealth, type Prompts } from "../lib/ipc";
 import { Button } from "../ui/Button";
@@ -20,6 +18,7 @@ import { Icon } from "../ui/Icon";
 import { Modal } from "../ui/Modal";
 import { Notice } from "../ui/Notice";
 import { EmptyState } from "../ui/Panel";
+import { ThemesTab } from "./ThemesTab";
 import { PathText } from "../ui/PathText";
 import { baseUrlError, promptError } from "./validation";
 
@@ -197,40 +196,6 @@ function GeneralTab(props: { health: LibraryHealth }) {
         No account, no telemetry. Network access is limited to the provider you configure.
       </p>
     </div>
-  );
-}
-
-function ThemesTab() {
-  const [theme, setTheme] = createSignal(
-    resolveTheme(document.documentElement.dataset["theme"]),
-  );
-
-  const applyTheme = async (value: string) => {
-    setTheme(value);
-    applyWindowTheme(value);
-    try {
-      await api.settingsSet("ui.theme", value);
-    } catch {
-      // Theme is cosmetic; a failed write must not disrupt the session.
-    }
-  };
-
-  return (
-    <Field label="Theme" hint="Applies immediately and is remembered per library.">
-      <select
-        class={SELECT_CLASS}
-        aria-label="Theme"
-        value={theme()}
-        onChange={(event) => {
-          const value = event.currentTarget.value;
-          if (value !== theme()) void applyTheme(value);
-        }}
-      >
-        <For each={themes}>
-          {(option) => <option value={option.id}>{option.label}</option>}
-        </For>
-      </select>
-    </Field>
   );
 }
 
