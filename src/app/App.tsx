@@ -2,6 +2,7 @@ import { createEffect, createResource, createSignal, Show } from "solid-js";
 
 import { api, type LibraryHealth } from "../lib/ipc";
 import { Onboarding } from "./Onboarding";
+import { applyWindowTheme } from "./theme";
 import { Workspace } from "./Workspace";
 
 function Opening() {
@@ -23,7 +24,7 @@ export default function App() {
     async () => {
       try {
         const theme = await api.settingsGet("ui.theme");
-        if (theme) document.documentElement.dataset["theme"] = theme;
+        if (theme) applyWindowTheme(theme);
       } catch {
         // Cosmetic only: never block the workspace on a theme preference.
       }

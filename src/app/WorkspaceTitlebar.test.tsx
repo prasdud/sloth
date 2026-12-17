@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { render } from "solid-js/web";
 
+import type { BreadcrumbItem } from "../pages/tree";
 import { WorkspaceTitlebar, type TitlebarPageControls } from "./WorkspaceTitlebar";
 
 describe("WorkspaceTitlebar", () => {
@@ -12,9 +13,14 @@ describe("WorkspaceTitlebar", () => {
     document.body.innerHTML = "";
   });
 
-  function mount(sidebarOpen = true, pageControls?: TitlebarPageControls) {
+  function mount(
+    sidebarOpen = true,
+    pageControls?: TitlebarPageControls,
+    breadcrumbs?: BreadcrumbItem[],
+  ) {
     const onToggleSidebar = vi.fn();
     const onSearch = vi.fn();
+    const onSelectPage = vi.fn();
     const root = document.createElement("div");
     document.body.append(root);
     dispose = render(
@@ -23,21 +29,24 @@ describe("WorkspaceTitlebar", () => {
           sidebarOpen={sidebarOpen}
           onToggleSidebar={onToggleSidebar}
           onSearch={onSearch}
+          breadcrumbs={breadcrumbs}
+          onSelectPage={onSelectPage}
           pageControls={pageControls}
         />
       ),
       root,
     );
-    return { root, onToggleSidebar, onSearch };
+    return { root, onToggleSidebar, onSearch, onSelectPage };
   }
 
-  it("renders one 40px draggable titlebar with traffic-light space and brand", () => {
+  it("renders a 40px workspace toolbar below the native system titlebar", () => {
     const { root } = mount();
     const header = root.querySelector("header");
     expect(header?.classList.contains("titlebar-drag")).toBe(true);
     expect(header?.classList.contains("h-10")).toBe(true);
-    expect(header?.classList.contains("pl-[76px]")).toBe(true);
-    expect(header?.textContent).toContain("Sloth Note");
+    expect(header?.classList.contains("px-3")).toBe(true);
+    expect(header?.classList.contains("pl-[76px]")).toBe(false);
+    expect(header?.textContent).not.toContain("Sloth Note");
   });
 
   it("offers sidebar toggle and a labeled search button with icon and shortcut", () => {
@@ -106,5 +115,39 @@ describe("WorkspaceTitlebar", () => {
 
     expect(root.textContent).not.toContain("Saved");
     expect(root.textContent).not.toContain("Unsaved");
+  });
+
+  it("replaces Sloth Note with clickable breadcrumbs and collapses deep paths to first 2 and last 2", () => {
+    const trail = [
+      { id: "p1", title: "Root" },
+      { id: "p2", title: "Area" },
+      { id: "p3", title: "Topic" },
+      { id: "p4", title: "Subtopic" },
+      { id: "p5", title: "Section" },
+      { id: "p6", title: "Current" },
+    ];
+    const { root, onSelectPage } = mount(true, undefined, trail);
+
+    expect(root.textContent).not.toContain("Sloth Note");
+    const nav = root.querySelector('nav[aria-label="Breadcrumb"]')!;
+    expect(nav).toBeTruthy();
+
+    const buttons = Array.from(nav.querySelectorAll("button"));
+    expect(buttons.map((button) => button.textContent)).toEqual([
+      "Root",
+      "Area",
+      "Section",
+    ]);
+
+    const ellipsis = Array.from(nav.querySelectorAll("span")).find(
+      (element) => element.textContent === "…",
+    );
+    expect(ellipsis?.title).toBe("Topic / Subtopic");
+
+    const current = nav.querySelector('[aria-current="page"]');
+    expect(current?.textContent).toBe("Current");
+
+    buttons[1]!.click();
+    expect(onSelectPage).toHaveBeenCalledWith("p2");
   });
 });

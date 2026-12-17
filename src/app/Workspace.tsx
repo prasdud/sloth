@@ -24,7 +24,7 @@ import { PageView, type ActivePanel } from "../pages/PageView";
 import { QuickSwitcher } from "../pages/QuickSwitcher";
 import { Sidebar } from "../pages/Sidebar";
 import { createPagesStore } from "../pages/store";
-import { moveTargets } from "../pages/tree";
+import { moveTargets, pagePath } from "../pages/tree";
 import { Settings } from "../settings/Settings";
 import { DeleteStrategyOptions } from "./DeleteStrategyOptions";
 import { WorkspaceTitlebar } from "./WorkspaceTitlebar";
@@ -207,12 +207,20 @@ export function Workspace(props: { health: LibraryHealth }) {
     }
   };
 
+  const breadcrumbs = createMemo(() => {
+    const current = store.page();
+    if (!current) return [];
+    return pagePath(store.pages(), current.id, store.title());
+  });
+
   return (
     <div class="flex h-full flex-col">
       <WorkspaceTitlebar
         sidebarOpen={sidebarOpen()}
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
         onSearch={() => setSwitcherOpen(true)}
+        breadcrumbs={breadcrumbs()}
+        onSelectPage={(id) => void store.select(id)}
         pageControls={
           store.page()
             ? {

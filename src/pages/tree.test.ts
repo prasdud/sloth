@@ -1,7 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import type { PageSummary } from "../lib/ipc";
-import { ancestorsOf, moveTargets, visibleRows } from "./tree";
+import {
+  ancestorsOf,
+  compactBreadcrumbs,
+  moveTargets,
+  pagePath,
+  visibleRows,
+} from "./tree";
 
 function page(id: string, parentId: string | null, position: string): PageSummary {
   return {
@@ -89,5 +95,46 @@ describe("moveTargets", () => {
 
   it("cannot outdent a root page", () => {
     expect(moveTargets(pages, "root-a").left).toBeNull();
+  });
+});
+
+describe("pagePath and compactBreadcrumbs", () => {
+  it("builds root-to-leaf trails and uses live title overrides", () => {
+    expect(pagePath(pages, "grandchild")).toEqual([
+      { id: "root-a", title: "root-a" },
+      { id: "child-a2", title: "child-a2" },
+      { id: "grandchild", title: "grandchild" },
+    ]);
+
+    expect(pagePath(pages, "grandchild", "  Live Title  ")).toEqual([
+      { id: "root-a", title: "root-a" },
+      { id: "child-a2", title: "child-a2" },
+      { id: "grandchild", title: "Live Title" },
+    ]);
+  });
+
+  it("keeps up to 4 items and collapses middle items beyond depth 4 to first 2 and last 2", () => {
+    const four = ["L1", "L2", "L3", "L4"].map((id) => ({ id, title: id }));
+    expect(compactBreadcrumbs(four)).toEqual([
+      { kind: "page", id: "L1", title: "L1", current: false },
+      { kind: "page", id: "L2", title: "L2", current: false },
+      { kind: "page", id: "L3", title: "L3", current: false },
+      { kind: "page", id: "L4", title: "L4", current: true },
+    ]);
+
+    const six = ["L1", "L2", "L3", "L4", "L5", "L6"].map((id) => ({ id, title: id }));
+    expect(compactBreadcrumbs(six)).toEqual([
+      { kind: "page", id: "L1", title: "L1", current: false },
+      { kind: "page", id: "L2", title: "L2", current: false },
+      {
+        kind: "ellipsis",
+        hidden: [
+          { id: "L3", title: "L3" },
+          { id: "L4", title: "L4" },
+        ],
+      },
+      { kind: "page", id: "L5", title: "L5", current: false },
+      { kind: "page", id: "L6", title: "L6", current: true },
+    ]);
   });
 });

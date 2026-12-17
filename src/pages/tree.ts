@@ -76,6 +76,80 @@ export function ancestorsOf(pages: PageSummary[], id: string): string[] {
   return ancestors;
 }
 
+export interface BreadcrumbItem {
+  id: string;
+  title: string;
+}
+
+export type BreadcrumbSegment =
+  | { kind: "page"; id: string; title: string; current: boolean }
+  | { kind: "ellipsis"; hidden: BreadcrumbItem[] };
+
+/**
+ * Returns the full path of pages from the root ancestor down to `id`.
+ * Uses `currentTitle` when provided so live title edits reflect immediately.
+ */
+export function pagePath(
+  pages: PageSummary[],
+  id: string,
+  currentTitle?: string,
+): BreadcrumbItem[] {
+  const byId = new Map(pages.map((page) => [page.id, page]));
+  const target = byId.get(id);
+  if (!target) {
+    return currentTitle !== undefined
+      ? [{ id, title: currentTitle.trim() || "Untitled" }]
+      : [];
+  }
+
+  const trail: BreadcrumbItem[] = [];
+  const guard = new Set<string>();
+  let cursor: PageSummary | undefined = target;
+
+  while (cursor && !guard.has(cursor.id)) {
+    guard.add(cursor.id);
+    const title =
+      cursor.id === id && currentTitle !== undefined
+        ? currentTitle.trim() || "Untitled"
+        : cursor.title || "Untitled";
+    trail.push({ id: cursor.id, title });
+    cursor = cursor.parentId ? byId.get(cursor.parentId) : undefined;
+  }
+
+  return trail.reverse();
+}
+
+/**
+ * Keeps up to 4 breadcrumbs verbatim; beyond 4, preserves the first 2 and last 2
+ * items with an ellipsis segment summarizing the collapsed middle levels.
+ */
+export function compactBreadcrumbs(trail: BreadcrumbItem[]): BreadcrumbSegment[] {
+  if (trail.length <= 4) {
+    return trail.map((item, index) => ({
+      kind: "page",
+      id: item.id,
+      title: item.title,
+      current: index === trail.length - 1,
+    }));
+  }
+
+  const head = trail.slice(0, 2).map((item) => ({
+    kind: "page" as const,
+    id: item.id,
+    title: item.title,
+    current: false,
+  }));
+  const hidden = trail.slice(2, trail.length - 2);
+  const tail = trail.slice(trail.length - 2).map((item, index) => ({
+    kind: "page" as const,
+    id: item.id,
+    title: item.title,
+    current: index === 1,
+  }));
+
+  return [...head, { kind: "ellipsis", hidden }, ...tail];
+}
+
 export interface MoveTargets {
   up: { relation: "before"; targetId: string } | null;
   down: { relation: "after"; targetId: string } | null;

@@ -82,13 +82,11 @@ describe("Onboarding", () => {
     return root;
   }
 
-  it("renders a single drag region, scrollable content, and full recent paths", () => {
+  it("renders scrollable content, brand, and full recent paths", () => {
     const root = mount({
       recent: ["/Users/me/Archive/Notes", "/Users/me/Work/Writing"],
     });
 
-    expect(root.querySelectorAll(".titlebar-drag")).toHaveLength(1);
-    expect(root.querySelector(".titlebar-drag")?.className).toContain("h-10");
     expect(root.querySelector(".overflow-y-auto")).toBeTruthy();
     expect(root.textContent).toContain("Sloth Note");
     expect(root.textContent).toContain("Use this folder");

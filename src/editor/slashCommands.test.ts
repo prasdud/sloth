@@ -22,6 +22,23 @@ describe("slash menu", () => {
     expect(filterCommands("zzzz")).toEqual([]);
   });
 
+  it("assigns concise Markdown syntax cues and text/block groups", () => {
+    expect(
+      SLASH_COMMANDS.map((command) => [command.id, command.group, command.shortcut]),
+    ).toEqual([
+      ["paragraph", "text", ""],
+      ["h1", "text", "#"],
+      ["h2", "text", "##"],
+      ["h3", "text", "###"],
+      ["bullet", "block", "-"],
+      ["ordered", "block", "1."],
+      ["quote", "block", ">"],
+      ["code", "block", "```"],
+      ["table", "block", "3×3"],
+      ["divider", "block", "---"],
+    ]);
+  });
+
   it("never offers a prose-generating command", () => {
     const ids = SLASH_COMMANDS.map((command) => command.id);
     expect(ids).not.toContain("ai");

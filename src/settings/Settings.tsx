@@ -9,6 +9,7 @@ import {
   Show,
 } from "solid-js";
 
+import { applyWindowTheme } from "../app/theme";
 import { toDomainError } from "../lib/errors";
 import { ai, api, type BackupFile, type LibraryHealth, type Prompts } from "../lib/ipc";
 import { Button } from "../ui/Button";
@@ -187,7 +188,7 @@ function GeneralTab(props: { health: LibraryHealth }) {
 
   const applyTheme = async (value: string) => {
     setTheme(value);
-    document.documentElement.dataset["theme"] = value;
+    applyWindowTheme(value);
     try {
       await api.settingsSet("ui.theme", value);
     } catch {

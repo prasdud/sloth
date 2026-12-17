@@ -68,8 +68,6 @@ export function Onboarding(props: {
 
   return (
     <div class="flex h-full min-h-0 flex-col">
-      <div class="titlebar-drag h-10 shrink-0" aria-hidden="true" />
-
       <div class="min-h-0 flex-1 overflow-y-auto">
         <div class="mx-auto flex min-h-full w-full max-w-lg flex-col justify-center px-6 py-5">
           <header class="flex items-center gap-3">

@@ -156,3 +156,94 @@ describe("Editor auto-hiding scrollbar", () => {
     expect(scrollbar.dataset["visible"]).toBe("false");
   });
 });
+
+describe("Editor slash menu", () => {
+  let dispose: (() => void) | undefined;
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    dispose?.();
+    dispose = undefined;
+    document.body.innerHTML = "";
+  });
+
+  function mountWithSlash(text: string) {
+    vi.stubGlobal(
+      "ResizeObserver",
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      },
+    );
+    const root = document.createElement("div");
+    document.body.append(root);
+    let api: { apply: (docJson: string) => void } | undefined;
+    dispose = render(
+      () => (
+        <Editor
+          pageId="page-1"
+          docJson={markdownToDocJson(text)}
+          readOnly={false}
+          focusMode={false}
+          reloadToken={0}
+          commentAnchors={[]}
+          activeCommentId={null}
+          flagBlocks={{}}
+          onReady={(readyApi) => {
+            api = readyApi;
+          }}
+          onChange={vi.fn()}
+        />
+      ),
+      root,
+    );
+    return { root, api };
+  }
+
+  function moveCaretAfterSlash(root: HTMLElement, text: string) {
+    const prose = root.querySelector<HTMLElement>(".sloth-prose")!;
+    prose.focus();
+    const paragraph = prose.querySelector("p")!;
+    const textNode = paragraph.firstChild!;
+    const range = document.createRange();
+    range.setStart(textNode, text.length);
+    range.collapse(true);
+    const selection = window.getSelection()!;
+    selection.removeAllRanges();
+    selection.addRange(range);
+    document.dispatchEvent(new Event("selectionchange"));
+  }
+
+  it("renders grouped options with Markdown shortcut cues instead of verbose hints", () => {
+    const { root } = mountWithSlash("/");
+    moveCaretAfterSlash(root, "/");
+
+    const menu = root.querySelector<HTMLElement>(".slash-menu");
+    expect(menu).toBeTruthy();
+
+    const options = Array.from(
+      menu!.querySelectorAll<HTMLButtonElement>(".slash-option"),
+    );
+    expect(options).toHaveLength(10);
+    expect(options.every((option) => option.tabIndex === -1)).toBe(true);
+    expect(options[0]?.getAttribute("aria-selected")).toBe("true");
+    expect(options[0]?.querySelector(".slash-option-shortcut")).toBeNull();
+    expect(options[1]?.querySelector(".slash-option-shortcut")?.textContent).toBe("#");
+    expect(options[9]?.querySelector(".slash-option-shortcut")?.textContent).toBe("---");
+    expect(menu!.querySelectorAll('[role="separator"]')).toHaveLength(1);
+  });
+
+  it("shows a concise empty state and hides the separator when filtered to one group", () => {
+    const { root, api } = mountWithSlash("/he");
+    moveCaretAfterSlash(root, "/he");
+
+    const menu = root.querySelector<HTMLElement>(".slash-menu")!;
+    expect(menu.querySelectorAll(".slash-option")).toHaveLength(3);
+    expect(menu.querySelectorAll('[role="separator"]')).toHaveLength(0);
+
+    api?.apply(markdownToDocJson("/zzzz"));
+    moveCaretAfterSlash(root, "/zzzz");
+    expect(menu.querySelector(".slash-empty")?.textContent).toBe("No matching blocks");
+  });
+});

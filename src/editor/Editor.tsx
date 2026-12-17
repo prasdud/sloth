@@ -684,8 +684,8 @@ export function Editor(props: EditorProps) {
       fallbackPlacements: ["top-start"],
       gap: 6,
       padding: 8,
-      maxWidth: 320,
-      maxHeight: 320,
+      maxWidth: 260,
+      maxHeight: 360,
       isVisible: () => {
         if (!slash()) return false;
         return isRectVisibleInContainer(
@@ -863,24 +863,34 @@ export function Editor(props: EditorProps) {
         >
           <Show
             when={commands().length > 0}
-            fallback={<p class="slash-empty">No match</p>}
+            fallback={<p class="slash-empty">No matching blocks</p>}
           >
             <For each={commands()}>
               {(command, index) => (
-                <button
-                  type="button"
-                  id={`slash-option-${command.id}`}
-                  class="slash-option"
-                  data-slash-index={index()}
-                  role="option"
-                  aria-selected={index() === slashIndex()}
-                  onMouseEnter={() => setSlashIndex(index())}
-                  onMouseDown={(event) => event.preventDefault()}
-                  onClick={() => applyCommand(command)}
-                >
-                  <span class="slash-option-label">{command.label}</span>
-                  <span class="slash-option-hint">{command.hint}</span>
-                </button>
+                <>
+                  <Show
+                    when={index() > 0 && commands()[index() - 1]?.group !== command.group}
+                  >
+                    <div class="slash-separator" role="separator" />
+                  </Show>
+                  <button
+                    type="button"
+                    id={`slash-option-${command.id}`}
+                    class="slash-option"
+                    data-slash-index={index()}
+                    role="option"
+                    aria-selected={index() === slashIndex()}
+                    tabIndex={-1}
+                    onMouseEnter={() => setSlashIndex(index())}
+                    onMouseDown={(event) => event.preventDefault()}
+                    onClick={() => applyCommand(command)}
+                  >
+                    <span class="slash-option-label">{command.label}</span>
+                    <Show when={command.shortcut}>
+                      <span class="slash-option-shortcut">{command.shortcut}</span>
+                    </Show>
+                  </button>
+                </>
               )}
             </For>
           </Show>
