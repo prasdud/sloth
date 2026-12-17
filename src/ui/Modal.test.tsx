@@ -26,5 +26,7 @@ describe("Modal", () => {
     );
 
     expect(document.activeElement).toBe(root.querySelector("input"));
+    expect(root.querySelector(".modal-overlay")?.className).toContain("bg-scrim");
+    expect(root.querySelector(".modal-overlay")?.className).not.toContain("bg-black/30");
   });
 });

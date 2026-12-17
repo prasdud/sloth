@@ -62,7 +62,7 @@ export function Modal(props: {
 
   return (
     <div
-      class="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-black/30 p-4 backdrop-blur-[2px] sm:p-6"
+      class="modal-overlay fixed inset-0 z-50 flex items-center justify-center bg-scrim p-4 backdrop-blur-[2px] sm:p-6"
       onClick={props.onClose}
       role="presentation"
     >

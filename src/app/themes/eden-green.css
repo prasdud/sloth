@@ -1,0 +1,19 @@
+:root[data-theme="eden-green"] {
+  color-scheme: dark;
+  --theme-canvas: oklch(18% 0.006 100);
+  --theme-surface: oklch(22% 0.007 100);
+  --theme-surface-subtle: oklch(25.5% 0.008 100);
+  --theme-ink: oklch(93% 0.005 100);
+  --theme-ink-muted: oklch(72% 0.008 100);
+  --theme-line: oklch(34% 0.008 100);
+  --theme-accent: oklch(74% 0.11 145);
+  --theme-accent-contrast: oklch(18% 0.015 145);
+  --theme-scrollbar: oklch(44% 0.055 145);
+  --theme-scrollbar-hover: oklch(58% 0.085 145);
+  --theme-scrollbar-active: oklch(74% 0.11 145);
+  --theme-positive: oklch(74% 0.11 145);
+  --theme-warning: oklch(76% 0.13 75);
+  --theme-danger: oklch(72% 0.16 27);
+  --theme-danger-contrast: oklch(20% 0.025 27);
+  --theme-scrim: oklch(0% 0 0 / 30%);
+}

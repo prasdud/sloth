@@ -38,12 +38,14 @@ Rust (`src-tauri/src/`):
 
 Frontend (`src/`):
 
-- `settings/Settings.tsx` — General (library path, theme), AI Provider (key
-  state, masked key entry, base URL/model, Check key, developer stream pane
-  with Cancel), Prompts (edit/save/reset with default/custom badge), Data
-  (export), About.
+- `settings/Settings.tsx` — General (library path), Themes (discovered named
+  themes), AI Provider (key state, masked key entry, base URL/model, Check key,
+  developer stream pane with Cancel), Prompts (edit/save/reset with
+  default/custom badge), Data (export), About.
 - `lib/ipc.ts` — `ai` namespace incl. `Channel<AiEvent>` wiring.
-- Theme overrides in `app.css` (`data-theme="light" | "dark" | "system"`).
+- Bundled themes live one file per palette in `src/app/themes/`; Eden White is
+  the default, Eden Green is dark, and there is no follow-system option (see
+  `docs/themes.md`).
 
 ## Decisions taken this phase
 

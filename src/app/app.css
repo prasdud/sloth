@@ -1,90 +1,28 @@
 @import "tailwindcss";
 
-/* A compact native desktop palette. Explicit themes also set color-scheme so
-   native controls and scrollbars agree with the selected appearance. */
+/* Public semantic tokens registered for Tailwind utilities and component CSS.
+   Palette values live in the bundled theme files under src/app/themes/. */
 @theme {
-  --color-canvas: oklch(98% 0.004 100);
-  --color-surface: oklch(100% 0 0);
-  --color-surface-subtle: oklch(96.5% 0.005 100);
-  --color-ink: oklch(25% 0.014 100);
-  --color-ink-muted: oklch(46% 0.012 100);
-  --color-line: oklch(89.5% 0.006 100);
-  --color-accent: oklch(45% 0.105 145);
-  --color-accent-contrast: oklch(99% 0 0);
-  --color-scrollbar: oklch(72% 0.055 145);
-  --color-scrollbar-hover: oklch(58% 0.085 145);
-  --color-scrollbar-active: oklch(45% 0.105 145);
-  --color-positive: oklch(45% 0.105 145);
-  --color-warning: oklch(52% 0.13 68);
-  --color-danger: oklch(50% 0.18 27);
-  --color-danger-contrast: oklch(99% 0 0);
+  --color-canvas: var(--theme-canvas);
+  --color-surface: var(--theme-surface);
+  --color-surface-subtle: var(--theme-surface-subtle);
+  --color-ink: var(--theme-ink);
+  --color-ink-muted: var(--theme-ink-muted);
+  --color-line: var(--theme-line);
+  --color-accent: var(--theme-accent);
+  --color-accent-contrast: var(--theme-accent-contrast);
+  --color-scrollbar: var(--theme-scrollbar);
+  --color-scrollbar-hover: var(--theme-scrollbar-hover);
+  --color-scrollbar-active: var(--theme-scrollbar-active);
+  --color-positive: var(--theme-positive);
+  --color-warning: var(--theme-warning);
+  --color-danger: var(--theme-danger);
+  --color-danger-contrast: var(--theme-danger-contrast);
+  --color-scrim: var(--theme-scrim);
 
   --font-sans:
     -apple-system, BlinkMacSystemFont, "SF Pro Text", "Helvetica Neue", sans-serif;
   --font-mono: "SF Mono", ui-monospace, "JetBrains Mono", monospace;
-}
-
-:root {
-  color-scheme: light;
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    color-scheme: dark;
-    --color-canvas: oklch(18% 0.006 100);
-    --color-surface: oklch(22% 0.007 100);
-    --color-surface-subtle: oklch(25.5% 0.008 100);
-    --color-ink: oklch(93% 0.005 100);
-    --color-ink-muted: oklch(72% 0.008 100);
-    --color-line: oklch(34% 0.008 100);
-    --color-accent: oklch(74% 0.11 145);
-    --color-accent-contrast: oklch(18% 0.015 145);
-    --color-scrollbar: oklch(44% 0.055 145);
-    --color-scrollbar-hover: oklch(58% 0.085 145);
-    --color-scrollbar-active: oklch(74% 0.11 145);
-    --color-positive: oklch(74% 0.11 145);
-    --color-warning: oklch(76% 0.13 75);
-    --color-danger: oklch(72% 0.16 27);
-    --color-danger-contrast: oklch(20% 0.025 27);
-  }
-}
-
-[data-theme="light"] {
-  color-scheme: light;
-  --color-canvas: oklch(98% 0.004 100);
-  --color-surface: oklch(100% 0 0);
-  --color-surface-subtle: oklch(96.5% 0.005 100);
-  --color-ink: oklch(25% 0.014 100);
-  --color-ink-muted: oklch(46% 0.012 100);
-  --color-line: oklch(89.5% 0.006 100);
-  --color-accent: oklch(45% 0.105 145);
-  --color-accent-contrast: oklch(99% 0 0);
-  --color-scrollbar: oklch(72% 0.055 145);
-  --color-scrollbar-hover: oklch(58% 0.085 145);
-  --color-scrollbar-active: oklch(45% 0.105 145);
-  --color-positive: oklch(45% 0.105 145);
-  --color-warning: oklch(52% 0.13 68);
-  --color-danger: oklch(50% 0.18 27);
-  --color-danger-contrast: oklch(99% 0 0);
-}
-
-[data-theme="dark"] {
-  color-scheme: dark;
-  --color-canvas: oklch(18% 0.006 100);
-  --color-surface: oklch(22% 0.007 100);
-  --color-surface-subtle: oklch(25.5% 0.008 100);
-  --color-ink: oklch(93% 0.005 100);
-  --color-ink-muted: oklch(72% 0.008 100);
-  --color-line: oklch(34% 0.008 100);
-  --color-accent: oklch(74% 0.11 145);
-  --color-accent-contrast: oklch(18% 0.015 145);
-  --color-scrollbar: oklch(44% 0.055 145);
-  --color-scrollbar-hover: oklch(58% 0.085 145);
-  --color-scrollbar-active: oklch(74% 0.11 145);
-  --color-positive: oklch(74% 0.11 145);
-  --color-warning: oklch(76% 0.13 75);
-  --color-danger: oklch(72% 0.16 27);
-  --color-danger-contrast: oklch(20% 0.025 27);
 }
 
 html,

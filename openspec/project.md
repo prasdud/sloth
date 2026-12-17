@@ -35,7 +35,8 @@ first-class export/import format, never a second source of truth.
 
 In: page tree with drag-to-nest, Tiptap block editor, slash commands, autosave,
 Review, Refactor, version history, Markdown import/export, automatic backups,
-DeepSeek BYOK, light/dark, notarized DMG + Homebrew cask.
+DeepSeek BYOK, named themes (Eden White default, Eden Green dark), notarized
+DMG + Homebrew cask.
 
 Out: accounts, sync, collaboration, plugins, backlinks, databases/views,
 attachments/images, math, footnotes, mobile, built-in dictation, AI chat,
@@ -50,6 +51,8 @@ AI-generated prose, top tabs.
 - All AI output is validated JSONL. Unknown block IDs and prose fields are
   rejected.
 - No telemetry. Never log page text or API keys.
+- Bundled themes are one CSS file each in `src/app/themes/`; there is no
+  follow-system preference. See `docs/themes.md`.
 - Performance budgets are in `AGENTS.md` §8.
 
 ## OpenSpec workflow

@@ -15,6 +15,7 @@ const mocks = vi.hoisted(() => ({
   setPrompt: vi.fn(),
   resetPrompt: vi.fn(),
   settingsSet: vi.fn(),
+  setTheme: vi.fn(),
   backupList: vi.fn(),
   backupNow: vi.fn(),
   backupRestore: vi.fn(),
@@ -43,6 +44,9 @@ vi.mock("../lib/ipc", () => ({
 }));
 
 vi.mock("@tauri-apps/plugin-dialog", () => ({ open: vi.fn() }));
+vi.mock("@tauri-apps/api/window", () => ({
+  getCurrentWindow: () => ({ setTheme: mocks.setTheme }),
+}));
 
 const HEALTH: LibraryHealth = {
   ok: true,
@@ -75,13 +79,15 @@ describe("Settings", () => {
     mocks.prompts.mockResolvedValue(PROMPTS);
     mocks.backupList.mockResolvedValue([]);
     mocks.settingsSet.mockResolvedValue(undefined);
+    mocks.setTheme.mockResolvedValue(undefined);
+    delete document.documentElement.dataset["theme"];
   });
 
   afterEach(() => {
     dispose?.();
     dispose = undefined;
     document.body.innerHTML = "";
-    document.documentElement.dataset["theme"] = "";
+    delete document.documentElement.dataset["theme"];
     vi.unstubAllGlobals();
   });
 
@@ -135,7 +141,11 @@ describe("Settings", () => {
     const { root } = mount();
     const tablist = root.querySelector<HTMLElement>('[role="tablist"]')!;
     expect(tablist.getAttribute("aria-orientation")).toBe("vertical");
+    expect(
+      Array.from(root.querySelectorAll('[role="tab"]')).map((item) => item.textContent),
+    ).toEqual(["General", "Themes", "AI Provider", "Prompts", "Data", "About"]);
     expect(tab(root, "general").tabIndex).toBe(0);
+    expect(tab(root, "themes").tabIndex).toBe(-1);
     expect(tab(root, "ai").tabIndex).toBe(-1);
     expect(tab(root, "general").getAttribute("aria-controls")).toBe(
       "settings-panel-general",
@@ -144,9 +154,16 @@ describe("Settings", () => {
     tab(root, "general").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     );
-    expect(tab(root, "ai").getAttribute("aria-selected")).toBe("true");
-    expect(tab(root, "ai").tabIndex).toBe(0);
+    expect(tab(root, "themes").getAttribute("aria-selected")).toBe("true");
+    expect(tab(root, "themes").tabIndex).toBe(0);
     expect(tab(root, "general").tabIndex).toBe(-1);
+    expect(document.activeElement).toBe(tab(root, "themes"));
+    expect(root.querySelector("h3")?.textContent).toBe("Themes");
+
+    tab(root, "themes").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
+    );
+    expect(tab(root, "ai").getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(tab(root, "ai"));
     expect(root.querySelector("h3")?.textContent).toBe("AI Provider");
 
@@ -181,9 +198,19 @@ describe("Settings", () => {
     tab(root, "general").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
     );
+    expect(tab(root, "themes").getAttribute("aria-selected")).toBe("true");
+
+    tab(root, "themes").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true }),
+    );
     expect(tab(root, "ai").getAttribute("aria-selected")).toBe("true");
 
     tab(root, "ai").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    );
+    expect(tab(root, "themes").getAttribute("aria-selected")).toBe("true");
+
+    tab(root, "themes").dispatchEvent(
       new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
     );
     expect(tab(root, "general").getAttribute("aria-selected")).toBe("true");
@@ -192,6 +219,39 @@ describe("Settings", () => {
       new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }),
     );
     expect(tab(root, "general").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("lists discovered named themes and applies and saves a selection immediately", async () => {
+    document.documentElement.dataset["theme"] = "eden-white";
+    mocks.settingsSet.mockClear();
+    const { root } = mount();
+    tab(root, "themes").click();
+    const select = root.querySelector<HTMLSelectElement>('select[aria-label="Theme"]')!;
+    expect(
+      Array.from(select.options).map((option) => [option.value, option.textContent]),
+    ).toEqual([
+      ["eden-green", "Eden Green"],
+      ["eden-white", "Eden White"],
+    ]);
+    expect(select.value).toBe("eden-white");
+
+    select.value = "eden-green";
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+    await flush();
+    expect(document.documentElement.dataset["theme"]).toBe("eden-green");
+    expect(mocks.settingsSet).toHaveBeenCalledWith("ui.theme", "eden-green");
+  });
+
+  it("shows the canonical named theme for legacy preferences", () => {
+    document.documentElement.dataset["theme"] = "dark";
+    const { root } = mount();
+    tab(root, "themes").click();
+    const select = root.querySelector<HTMLSelectElement>('select[aria-label="Theme"]')!;
+    expect(select.value).toBe("eden-green");
+    expect(Array.from(select.options).map((option) => option.value)).toEqual([
+      "eden-green",
+      "eden-white",
+    ]);
   });
 
   it("shows the library path through PathText with a copy action", () => {
