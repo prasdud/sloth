@@ -89,6 +89,29 @@ export function Editor(props: EditorProps) {
   let bubbleFloating: FloatingAttachment | undefined;
   let linkFloating: FloatingAttachment | undefined;
   let slashFloating: FloatingAttachment | undefined;
+  let dragHandleEl: HTMLButtonElement | undefined;
+  let disposeDragHandle: (() => void) | undefined;
+  let dragHandleNodeActive = false;
+  let pendingDragHide = false;
+
+  const hideDragHandle = () => {
+    if (!dragHandleEl) return;
+    if (dragHandleEl.dataset["dragging"] === "true") return;
+
+    dragHandleEl.style.visibility = "hidden";
+    dragHandleEl.style.pointerEvents = "none";
+
+    if (!dragHandleNodeActive || pendingDragHide) return;
+    pendingDragHide = true;
+    queueMicrotask(() => {
+      pendingDragHide = false;
+      if (!instance || !dragHandleNodeActive) return;
+      if (dragHandleEl?.dataset["dragging"] === "true") return;
+      instance.view.dispatch(
+        instance.state.tr.setMeta("hideDragHandle", true).setMeta("addToHistory", false),
+      );
+    });
+  };
 
   const [slash, setSlash] = createSignal<SlashState | null>(null);
   const [slashIndex, setSlashIndex] = createSignal(0);
@@ -212,13 +235,18 @@ export function Editor(props: EditorProps) {
       extensions: [
         ...buildExtensions(),
         DragHandle.configure({
+          onNodeChange: ({ node }) => {
+            dragHandleNodeActive = node !== null;
+          },
           render: () => {
             const handle = document.createElement("button");
             handle.type = "button";
             handle.className = "drag-handle";
             handle.setAttribute("aria-label", "Drag block");
             handle.title = "Drag block";
-            render(() => <Icon name="grip" size={16} />, handle);
+            disposeDragHandle?.();
+            disposeDragHandle = render(() => <Icon name="grip" size={16} />, handle);
+            dragHandleEl = handle;
             return handle;
           },
         }),
@@ -266,7 +294,22 @@ export function Editor(props: EditorProps) {
         setBubble(false);
         setSlash(null);
         setLinkOpen(false);
+        hideDragHandle();
       },
+    });
+
+    const onScrollOrResize = () => hideDragHandle();
+    mount.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => hideDragHandle())
+        : undefined;
+    resizeObserver?.observe(mount);
+    onCleanup(() => {
+      mount.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", onScrollOrResize);
+      resizeObserver?.disconnect();
     });
 
     lastPageId = props.pageId;
@@ -363,6 +406,7 @@ export function Editor(props: EditorProps) {
       setSlash(null);
       setBubble(false);
       setLinkOpen(false);
+      hideDragHandle();
     });
   });
 
@@ -375,6 +419,7 @@ export function Editor(props: EditorProps) {
       instance?.commands.setContent(ensureBlockIds(parseDoc(props.docJson)), {
         emitUpdate: false,
       });
+      hideDragHandle();
     });
   });
 
@@ -555,6 +600,9 @@ export function Editor(props: EditorProps) {
     bubbleFloating = undefined;
     linkFloating = undefined;
     slashFloating = undefined;
+    disposeDragHandle?.();
+    disposeDragHandle = undefined;
+    dragHandleEl = undefined;
     instance?.destroy();
     instance = undefined;
     setReady(false);
