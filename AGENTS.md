@@ -1,9 +1,11 @@
 # AGENTS.md — Sloth Note
 
 This file is the working contract for any AI coding agent in this repository.
-Read it before touching code. If something here conflicts with
-`openspec/changes/v1-foundation/`, the OpenSpec change wins for v1 scope and
-this file must be updated.
+Read it before touching code. For any frontend, UI, or CSS work, also read
+[`.agents/skills/style/style.md`](.agents/skills/style/style.md) (the `style`
+skill) and follow it before writing a single line of CSS. If something here
+conflicts with `openspec/changes/v1-foundation/`, the OpenSpec change wins for
+v1 scope and this file must be updated.
 
 ---
 
@@ -274,7 +276,8 @@ the spec rather than silently missing it.
 - Reactivity: Solid signals/stores. No global state library. Do not re-render
   the editor tree on unrelated state changes.
 - Styling: Tailwind utilities plus a small set of design tokens. No component
-  library by default.
+  library by default. Read `.agents/skills/style/style.md` before writing or
+  reviewing UI/CSS changes.
 - Naming: `snake_case` in Rust/SQL, `camelCase` in TS, `PascalCase` components.
 - Dates: ISO-8601 UTC strings in the database; localize in the UI.
 - IDs: UUIDv7 strings.
