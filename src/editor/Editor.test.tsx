@@ -74,3 +74,85 @@ describe("Editor drag handle", () => {
     expect(handle.style.pointerEvents).toBe("auto");
   });
 });
+
+describe("Editor auto-hiding scrollbar", () => {
+  let dispose: (() => void) | undefined;
+
+  afterEach(() => {
+    vi.useRealTimers();
+    dispose?.();
+    dispose = undefined;
+    document.body.innerHTML = "";
+  });
+
+  function mountScrollable() {
+    const root = document.createElement("div");
+    document.body.append(root);
+    dispose = render(
+      () => (
+        <Editor
+          pageId="page-1"
+          docJson={markdownToDocJson("First block\n\nSecond block")}
+          readOnly={false}
+          focusMode={false}
+          reloadToken={0}
+          commentAnchors={[]}
+          activeCommentId={null}
+          flagBlocks={{}}
+          onChange={vi.fn()}
+        />
+      ),
+      root,
+    );
+    const scroller = root.querySelector<HTMLElement>(".editor-scroll")!;
+    const scrollbar = root.querySelector<HTMLElement>("[data-editor-scrollbar]")!;
+    Object.defineProperty(scroller, "clientHeight", { value: 400, configurable: true });
+    Object.defineProperty(scroller, "scrollHeight", { value: 1200, configurable: true });
+    Object.defineProperty(scrollbar, "clientHeight", { value: 388, configurable: true });
+    return { scroller, scrollbar };
+  }
+
+  it("shows on scroll and fades out after 3 seconds of inactivity", () => {
+    vi.useFakeTimers();
+    const { scroller, scrollbar } = mountScrollable();
+
+    expect(scrollbar.dataset["visible"]).toBe("false");
+
+    scroller.scrollTop = 200;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scrollbar.dataset["visible"]).toBe("true");
+    expect(scrollbar.querySelector(".editor-scrollbar-thumb")).toBeTruthy();
+
+    vi.advanceTimersByTime(2999);
+    expect(scrollbar.dataset["visible"]).toBe("true");
+
+    // A new scroll resets the 3s timer.
+    scroller.scrollTop = 300;
+    scroller.dispatchEvent(new Event("scroll"));
+    vi.advanceTimersByTime(2999);
+    expect(scrollbar.dataset["visible"]).toBe("true");
+
+    vi.advanceTimersByTime(1);
+    expect(scrollbar.dataset["visible"]).toBe("false");
+  });
+
+  it("stays visible while hovered and hides 3 seconds after pointer leaves", () => {
+    vi.useFakeTimers();
+    const { scroller, scrollbar } = mountScrollable();
+
+    scroller.scrollTop = 100;
+    scroller.dispatchEvent(new Event("scroll"));
+    expect(scrollbar.dataset["visible"]).toBe("true");
+
+    scrollbar.dispatchEvent(new MouseEvent("pointerenter", { bubbles: true }));
+    vi.advanceTimersByTime(10000);
+    expect(scrollbar.dataset["visible"]).toBe("true");
+
+    scrollbar.dispatchEvent(new MouseEvent("pointerleave", { bubbles: true }));
+    vi.advanceTimersByTime(2999);
+    expect(scrollbar.dataset["visible"]).toBe("true");
+
+    vi.advanceTimersByTime(1);
+    expect(scrollbar.dataset["visible"]).toBe("false");
+  });
+});

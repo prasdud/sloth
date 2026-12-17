@@ -40,6 +40,8 @@ import { Button } from "../ui/Button";
 import { Icon, type IconName } from "../ui/Icon";
 
 const EMPTY_DOC = { type: "doc", content: [{ type: "paragraph" }] };
+const SCROLLBAR_IDLE_MS = 3000;
+const MIN_THUMB_PX = 28;
 
 interface SlashState {
   query: string;
@@ -82,6 +84,8 @@ export function Editor(props: EditorProps) {
   let mount!: HTMLDivElement;
   let root: HTMLDivElement | undefined;
   let slashMenuEl: HTMLDivElement | undefined;
+  let scrollbarEl: HTMLDivElement | undefined;
+  let thumbEl: HTMLDivElement | undefined;
   let instance: TiptapEditor | undefined;
   let lastPageId: string | null = null;
   let lastReloadToken = props.reloadToken;
@@ -93,6 +97,125 @@ export function Editor(props: EditorProps) {
   let disposeDragHandle: (() => void) | undefined;
   let dragHandleNodeActive = false;
   let pendingDragHide = false;
+  let scrollbarTimer: ReturnType<typeof setTimeout> | undefined;
+  let scrollbarHovering = false;
+  let dragCleanup: (() => void) | undefined;
+
+  const [scrollbarVisible, setScrollbarVisible] = createSignal(false);
+  const [scrollbarDragging, setScrollbarDragging] = createSignal(false);
+  const [thumbTop, setThumbTop] = createSignal(0);
+  const [thumbHeight, setThumbHeight] = createSignal(0);
+
+  const clearScrollbarTimer = () => {
+    if (scrollbarTimer !== undefined) {
+      clearTimeout(scrollbarTimer);
+      scrollbarTimer = undefined;
+    }
+  };
+
+  const syncScrollbar = (): boolean => {
+    const scroller = mount;
+    const rail = scrollbarEl;
+    if (!scroller || !rail) return false;
+    const { scrollHeight, clientHeight, scrollTop } = scroller;
+    const trackHeight = rail.clientHeight || clientHeight;
+    if (scrollHeight <= clientHeight + 1 || trackHeight <= 0) {
+      setThumbHeight(0);
+      setThumbTop(0);
+      setScrollbarVisible(false);
+      clearScrollbarTimer();
+      return false;
+    }
+    const nextHeight = Math.min(
+      trackHeight,
+      Math.max(MIN_THUMB_PX, Math.round(trackHeight * (clientHeight / scrollHeight))),
+    );
+    const maxScroll = Math.max(1, scrollHeight - clientHeight);
+    const maxTop = Math.max(0, trackHeight - nextHeight);
+    const nextTop = Math.min(
+      maxTop,
+      Math.max(0, Math.round((scrollTop / maxScroll) * maxTop)),
+    );
+    setThumbHeight(nextHeight);
+    setThumbTop(nextTop);
+    return true;
+  };
+
+  const scheduleScrollbarHide = () => {
+    clearScrollbarTimer();
+    if (scrollbarHovering || scrollbarDragging()) return;
+    scrollbarTimer = setTimeout(() => {
+      scrollbarTimer = undefined;
+      if (!scrollbarHovering && !scrollbarDragging()) {
+        setScrollbarVisible(false);
+      }
+    }, SCROLLBAR_IDLE_MS);
+  };
+
+  const wakeScrollbar = () => {
+    if (!syncScrollbar()) return;
+    setScrollbarVisible(true);
+    scheduleScrollbarHide();
+  };
+
+  const onScrollbarPointerDown = (event: PointerEvent) => {
+    if (event.button !== 0) return;
+    const scroller = mount;
+    const rail = scrollbarEl;
+    const thumb = thumbEl;
+    if (!scroller || !rail || !thumb) return;
+    if (!syncScrollbar()) return;
+
+    event.preventDefault();
+    const trackHeight = rail.clientHeight || scroller.clientHeight;
+    const currentThumbHeight = thumbHeight();
+    const maxTop = Math.max(0, trackHeight - currentThumbHeight);
+    const maxScroll = Math.max(0, scroller.scrollHeight - scroller.clientHeight);
+    if (maxTop <= 0 || maxScroll <= 0) return;
+
+    if (event.target !== thumb) {
+      const rect = rail.getBoundingClientRect();
+      const targetTop = Math.min(
+        maxTop,
+        Math.max(0, event.clientY - rect.top - currentThumbHeight / 2),
+      );
+      scroller.scrollTop = (targetTop / maxTop) * maxScroll;
+      wakeScrollbar();
+      return;
+    }
+
+    const startY = event.clientY;
+    const startScrollTop = scroller.scrollTop;
+    const scrollPerPixel = maxScroll / maxTop;
+
+    clearScrollbarTimer();
+    setScrollbarDragging(true);
+    setScrollbarVisible(true);
+    rail.setPointerCapture?.(event.pointerId);
+
+    const onMove = (moveEvent: PointerEvent) => {
+      scroller.scrollTop = startScrollTop + (moveEvent.clientY - startY) * scrollPerPixel;
+      syncScrollbar();
+    };
+    const cleanup = () => {
+      rail.removeEventListener("pointermove", onMove);
+      rail.removeEventListener("pointerup", stop);
+      rail.removeEventListener("pointercancel", stop);
+      dragCleanup = undefined;
+      setScrollbarDragging(false);
+      scheduleScrollbarHide();
+    };
+    const stop = (upEvent: PointerEvent) => {
+      rail.releasePointerCapture?.(upEvent.pointerId);
+      cleanup();
+    };
+
+    dragCleanup?.();
+    dragCleanup = cleanup;
+    rail.addEventListener("pointermove", onMove);
+    rail.addEventListener("pointerup", stop);
+    rail.addEventListener("pointercancel", stop);
+  };
 
   const hideDragHandle = () => {
     if (!dragHandleEl) return;
@@ -283,6 +406,7 @@ export function Editor(props: EditorProps) {
       onUpdate: ({ editor }) => {
         emit(editor);
         detectSlash(editor);
+        syncScrollbar();
       },
       onSelectionUpdate: ({ editor }) => {
         updateBubble(editor);
@@ -298,17 +422,23 @@ export function Editor(props: EditorProps) {
       },
     });
 
-    const onScrollOrResize = () => hideDragHandle();
-    mount.addEventListener("scroll", onScrollOrResize, { passive: true });
-    window.addEventListener("resize", onScrollOrResize, { passive: true });
+    const onScroll = () => {
+      hideDragHandle();
+      wakeScrollbar();
+    };
+    const onResize = () => {
+      hideDragHandle();
+      syncScrollbar();
+    };
+    mount.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
     const resizeObserver =
-      typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => hideDragHandle())
-        : undefined;
+      typeof ResizeObserver !== "undefined" ? new ResizeObserver(onResize) : undefined;
     resizeObserver?.observe(mount);
+    syncScrollbar();
     onCleanup(() => {
-      mount.removeEventListener("scroll", onScrollOrResize);
-      window.removeEventListener("resize", onScrollOrResize);
+      mount.removeEventListener("scroll", onScroll);
+      window.removeEventListener("resize", onResize);
       resizeObserver?.disconnect();
     });
 
@@ -407,6 +537,9 @@ export function Editor(props: EditorProps) {
       setBubble(false);
       setLinkOpen(false);
       hideDragHandle();
+      setScrollbarVisible(false);
+      clearScrollbarTimer();
+      syncScrollbar();
     });
   });
 
@@ -420,6 +553,7 @@ export function Editor(props: EditorProps) {
         emitUpdate: false,
       });
       hideDragHandle();
+      syncScrollbar();
     });
   });
 
@@ -594,6 +728,8 @@ export function Editor(props: EditorProps) {
   });
 
   onCleanup(() => {
+    clearScrollbarTimer();
+    dragCleanup?.();
     bubbleFloating?.destroy();
     linkFloating?.destroy();
     slashFloating?.destroy();
@@ -625,7 +761,7 @@ export function Editor(props: EditorProps) {
         ref={(element) => {
           mount = element;
         }}
-        class="min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-10 pb-24 pt-6"
+        class="editor-scroll min-h-0 min-w-0 flex-1 overflow-x-hidden overflow-y-auto px-10 pb-24 pt-6"
         classList={{ "focus-mode": props.focusMode }}
       />
 
@@ -750,6 +886,39 @@ export function Editor(props: EditorProps) {
           </Show>
         </div>
       </Show>
+      <div
+        ref={(element) => {
+          scrollbarEl = element;
+        }}
+        class="editor-scrollbar"
+        data-editor-scrollbar
+        data-visible={scrollbarVisible() ? "true" : "false"}
+        data-dragging={scrollbarDragging() ? "true" : "false"}
+        aria-hidden="true"
+        onPointerEnter={() => {
+          scrollbarHovering = true;
+          clearScrollbarTimer();
+          if (syncScrollbar()) setScrollbarVisible(true);
+        }}
+        onPointerLeave={() => {
+          scrollbarHovering = false;
+          scheduleScrollbarHide();
+        }}
+        onPointerDown={onScrollbarPointerDown}
+      >
+        <Show when={thumbHeight() > 0}>
+          <div
+            ref={(element) => {
+              thumbEl = element;
+            }}
+            class="editor-scrollbar-thumb"
+            style={{
+              top: `${thumbTop()}px`,
+              height: `${thumbHeight()}px`,
+            }}
+          />
+        </Show>
+      </div>
     </div>
   );
 }
