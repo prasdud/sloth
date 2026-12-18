@@ -154,4 +154,37 @@ describe("App startup", () => {
     });
     expect(mocks.api.settingsGet).not.toHaveBeenCalled();
   });
+
+  it("blurs the window and shows only the Sloth Note app icon when unfocused", async () => {
+    const state: LibraryState = {
+      active: "/Library",
+      defaultDir: "/Library",
+      recent: [],
+      health: healthy,
+      error: null,
+    };
+    mocks.api.libraryState.mockResolvedValue(state);
+    mocks.api.settingsGet.mockResolvedValue("eden-white");
+
+    const root = mount();
+    await vi.waitFor(() => {
+      expect(root.querySelector('[data-workspace="/Library"]')).toBeTruthy();
+    });
+
+    const mask = root.querySelector<HTMLElement>("[data-window-blur-mask]")!;
+    const shell = root.querySelector<HTMLElement>("[data-window-blurred]")!;
+    expect(mask.dataset["visible"]).toBe("false");
+    expect(shell.dataset["windowBlurred"]).toBe("false");
+
+    window.dispatchEvent(new Event("blur"));
+    expect(mask.dataset["visible"]).toBe("true");
+    expect(shell.dataset["windowBlurred"]).toBe("true");
+    expect(shell.classList.contains("blur-md")).toBe(true);
+    expect(mask.querySelector('img[alt="Sloth Note"]')).toBeTruthy();
+
+    window.dispatchEvent(new Event("focus"));
+    expect(mask.dataset["visible"]).toBe("false");
+    expect(shell.dataset["windowBlurred"]).toBe("false");
+    expect(shell.classList.contains("blur-md")).toBe(false);
+  });
 });

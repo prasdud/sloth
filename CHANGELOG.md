@@ -6,6 +6,27 @@ notes are generated from the matching version section.
 
 ## [Unreleased]
 
+## [2.1.1] - 2026-12-18
+
+Sloth Note v2.1.1 adds an unfocused window blur mask so the app stays easy to
+identify in macOS Mission Control and background tiles.
+
+### Added
+
+- **Unfocused window icon mask:** smoothly blurs the workspace when Sloth Note
+  loses focus and centers the 288 px Sloth Note app icon on top, fading back to
+  the page on focus while preserving cursor and selection state.
+
+### Verification
+
+- 255 frontend tests across 42 files passed.
+- TypeScript, ESLint, Prettier, and the production frontend build passed.
+
+### Distribution
+
+- No signed or notarized DMG is attached; Apple Developer signing/notarization
+  and distribution artifacts remain release follow-up work.
+
 ## [2.1] - 2026-12-18
 
 Sloth Note v2.1 adds interactive theme previews and a third bundled palette.
@@ -100,7 +121,8 @@ preserving the existing document, storage, and AI behavior.
 - Apple Developer signing/notarization, universal binaries, and clean-Mac
   distribution checks remain release follow-up work.
 
-[Unreleased]: https://github.com/prasdud/sloth/compare/v2.1...HEAD
+[Unreleased]: https://github.com/prasdud/sloth/compare/v2.1.1...HEAD
+[2.1.1]: https://github.com/prasdud/sloth/compare/v2.1...v2.1.1
 [2.1]: https://github.com/prasdud/sloth/compare/v2.0...v2.1
 [2.0]: https://github.com/prasdud/sloth/compare/v1.0...v2.0
 [1.0]: https://github.com/prasdud/sloth/releases/tag/v1.0
